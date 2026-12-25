@@ -69,6 +69,10 @@ if [[ -n "${BLITZCLEAN_SPARKLE_PUBLIC_KEY:-}" ]]; then
     plutil -replace SUAutomaticallyUpdate -bool YES "$PLIST"
     plutil -replace SUScheduledCheckInterval -integer 86400 "$PLIST"
     plutil -replace SUVerifyUpdateBeforeExtraction -bool YES "$PLIST"
+else
+    # Tells a local build of this fork apart from the official release with the same number.
+    VERSION="$(plutil -extract CFBundleShortVersionString raw "$CONTENTS_DIR/Info.plist")"
+    plutil -replace CFBundleShortVersionString -string "$VERSION fork" "$CONTENTS_DIR/Info.plist"
 fi
 cp "$ROOT_DIR/.build/AppIcon.icns" "$CONTENTS_DIR/Resources/AppIcon.icns"
 cp "$ROOT_DIR/assets/brand/BlitzClean.icon/Assets/Mark.svg" "$CONTENTS_DIR/Resources/Mark.svg"
