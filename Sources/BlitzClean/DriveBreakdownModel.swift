@@ -17,7 +17,7 @@ final class DriveBreakdownModel: ObservableObject {
   /// Display order from the last complete scan, so rows keep their place while sizes change.
   @Published private(set) var rank: [String: Int] = [:]
 
-  private static let freshInterval: TimeInterval = 10 * 60
+  nonisolated static let freshInterval: TimeInterval = 10 * 60
   private let history: CleanupOverviewModel
   private let catalog: DriveCatalog
   private let store = AppData.file("drive-breakdown.json")
@@ -71,9 +71,9 @@ final class DriveBreakdownModel: ObservableObject {
     }
   }
 
-  func scanIfNeeded() {
+  func scanIfNeeded(maximumAge: TimeInterval = freshInterval) {
     guard !isScanning else { return }
-    if let breakdown, Date.now.timeIntervalSince(breakdown.scannedAt) < Self.freshInterval {
+    if let breakdown, Date.now.timeIntervalSince(breakdown.scannedAt) < maximumAge {
       refreshCapacity()
       return
     }

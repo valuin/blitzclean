@@ -11,7 +11,6 @@ struct OverviewDashboard: View {
   @ObservedObject var storage: StorageBreakdownModel
   @ObservedObject var drive: DriveBreakdownModel
   @ObservedObject var history: CleanupOverviewModel
-  @ObservedObject var worktrees: DeveloperBrowserModel
   @ObservedObject var restarts: RestartReportModel
   @Binding var pending: PendingProcessAction?
 
@@ -38,8 +37,9 @@ struct OverviewDashboard: View {
       }
     }
     .task {
-      drive.scanIfNeeded()
-      worktrees.loadIfNeeded()
+      drive.scanIfNeeded(
+        maximumAge: OverviewProblems.driveScanAge(
+          .init(available: monitor.snapshot.diskAvailable, total: monitor.snapshot.diskTotal)))
     }
   }
 

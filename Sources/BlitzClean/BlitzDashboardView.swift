@@ -187,7 +187,7 @@ struct BlitzDashboardView: View {
         monitor: monitor, memory: memory, repeats: storage.repeats, processes: processes,
         recovery: services.recovery, navigation: navigation, cleanup: cleanup,
         history: storage.overview, storage: storage, docker: services.docker, audit: audit,
-        drive: storage.drive, worktrees: developerBrowser, restarts: services.restarts)
+        drive: storage.drive, restarts: services.restarts)
     case .memory: MemoryControlView(monitor: monitor, model: memory, processes: processes)
     case .cpu: CPUControlView(monitor: monitor, processes: processes, memory: memory)
     case .storage:
