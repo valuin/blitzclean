@@ -131,13 +131,6 @@ enum OverviewProblems {
     return tone == .muted ? .good : tone
   }
 
-  /// How old a drive scan Overview accepts. A scan reads every file on the drive, so while there is plenty
-  /// of room one a day is enough; when space is short the suggestions need current sizes.
-  static func driveScanAge(_ capacity: DiskCapacityInput) -> TimeInterval {
-    DiskSpacePolicy.status(capacity) == .healthy
-      ? 24 * 60 * 60 : DriveBreakdownModel.freshInterval
-  }
-
   /// Rebuildable things deleted together with one confirmation: old listed simulators, caches and the Trash.
   static func safeDiskUnits(_ input: Input) -> [DriveUnit] {
     let runtimes = input.units.filter {

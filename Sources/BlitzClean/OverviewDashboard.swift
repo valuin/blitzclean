@@ -36,11 +36,7 @@ struct OverviewDashboard: View {
         }
       }
     }
-    .task {
-      drive.scanIfNeeded(
-        maximumAge: OverviewProblems.driveScanAge(
-          .init(available: monitor.snapshot.diskAvailable, total: monitor.snapshot.diskTotal)))
-    }
+    .task { drive.scanIfNeeded() }
   }
 
   // MARK: Cards

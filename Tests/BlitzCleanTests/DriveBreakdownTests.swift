@@ -50,6 +50,17 @@ struct DriveBreakdownTests {
     #expect(catalog.describe("home:/Users/me/dev").removal == .browse)
   }
 
+  @Test func driveIsScannedDailyUntilSpaceIsShort() {
+    let total: UInt64 = 1_000_000_000_000
+    let reserve = DiskSpacePolicy.reserveBytes
+    #expect(DriveBreakdownModel.maximumAge(.init(available: reserve, total: total)) == 86_400)
+    for capacity in [
+      DiskCapacityInput(available: reserve - 1, total: total), .init(available: 0, total: 0),
+    ] {
+      #expect(DriveBreakdownModel.maximumAge(capacity) == 600)
+    }
+  }
+
   @Test func systemFillsTheRestOfUsedSpace() {
     let unit = DriveUnit(
       id: "caches.apps", title: "App caches", detail: "", group: .caches, paths: [],

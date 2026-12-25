@@ -23,17 +23,6 @@ struct OverviewProblemTests {
     #expect(OverviewProblems.urgency(.warning) == 1)
     #expect(OverviewProblems.urgency(.working) == 0)
   }
-
-  @Test func driveIsScannedDailyUntilSpaceIsShort() {
-    let total: UInt64 = 1_000_000_000_000
-    let reserve = DiskSpacePolicy.reserveBytes
-    #expect(OverviewProblems.driveScanAge(.init(available: reserve, total: total)) == 86_400)
-    for capacity in [
-      DiskCapacityInput(available: reserve - 1, total: total), .init(available: 0, total: 0),
-    ] {
-      #expect(OverviewProblems.driveScanAge(capacity) == DriveBreakdownModel.freshInterval)
-    }
-  }
 }
 
 struct OverviewNameTests {
