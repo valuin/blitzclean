@@ -415,18 +415,25 @@ struct DriveCatalog: Sendable {
     let name: String
     /// The unit that owns the parent folder, if any.
     let inherited: String?
+
+    /// Plain Swift text: a scan asks this for millions of folders, and NSString's version would keep every
+    /// answer in memory until the scan ends.
+    var parent: String {
+      guard let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")), slash > path.startIndex else {
+        return "/"
+      }
+      return String(path[..<slash])
+    }
   }
 
   /// The unit that owns a folder: a fixed location, a project cache, an app, or a remainder bucket.
   func unit(_ folder: Folder) -> String? {
     if let id = exact[folder.path] { return id }
-    if folder.name.hasSuffix(".asset"),
-      (folder.path as NSString).deletingLastPathComponent == Self.runtimeRoot
-    {
+    if folder.name.hasSuffix(".asset"), folder.parent == Self.runtimeRoot {
       return "runtime:" + folder.path
     }
     if folder.inherited == Self.dependencies || folder.inherited == Self.builds { return nil }
-    let parent = (folder.path as NSString).deletingLastPathComponent
+    let parent = folder.parent
     if parent == "/Applications" || parent == home + "/Applications" { return "app:" + folder.path }
     if isProjectArea(folder.path) {
       if folder.name == "node_modules" { return Self.dependencies }
@@ -571,6 +578,9 @@ struct DriveCatalog: Sendable {
 /// It stays on the Data volume, so mounted iPhones (DeviceFS), simulator runtimes and disk images never count.
 struct DriveScanner: Sendable {
   let catalog: DriveCatalog
+  /// More workers finish sooner but wait on each other inside the file system: six use about a quarter more
+  /// CPU than three for the same folders.
+  static let workers = 3
 
   final class Progress: @unchecked Sendable {
     private let lock = NSLock()
@@ -688,11 +698,10 @@ struct DriveScanner: Sendable {
       }
     }
     progress.merge(direct)
-    let next = WorkQueue(work.sorted { $0.path < $1.path })
-    DispatchQueue.concurrentPerform(iterations: 6) { _ in
-      while let item = next.pop(), !progress.isCancelled {
-        walk(.init(work: item, device: device, progress: progress))
-      }
+    let shared = ScanQueue(work.sorted { $0.path < $1.path })
+    shared.drain(workers: Self.workers) { item in
+      guard !progress.isCancelled else { return }
+      walk(.init(work: item, device: device, progress: progress, queue: shared))
     }
     return progress.snapshot
   }
@@ -718,6 +727,8 @@ struct DriveScanner: Sendable {
     let work: Work
     let device: dev_t
     let progress: Progress
+    /// Where idle workers wait for part of this folder; nil when one worker walks it alone.
+    var queue: ScanQueue<Work>?
   }
 
   private func walk(_ input: WalkInput) {
@@ -747,6 +758,10 @@ struct DriveScanner: Sendable {
         {
           batch.folders[key, default: 0] += 1
         }
+        if level > 0, input.queue?.offer(.init(path: path, inherited: key)) == true {
+          tree.skip(entry)
+          continue
+        }
         stack.append((level, key))
         batch.add(.init(metadata: entry.metadata, key: key, progress: input.progress))
       case .directoryEnd:
@@ -763,19 +778,6 @@ struct DriveScanner: Sendable {
       }
     }
     input.progress.merge(batch)
-  }
-
-  private final class WorkQueue: @unchecked Sendable {
-    private let lock = NSLock()
-    private var items: [Work]
-
-    init(_ items: [Work]) { self.items = items }
-
-    func pop() -> Work? {
-      lock.lock()
-      defer { lock.unlock() }
-      return items.popLast()
-    }
   }
 }
 
