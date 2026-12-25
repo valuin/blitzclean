@@ -13,7 +13,6 @@ struct BlitzOverviewView: View {
   @ObservedObject var docker: DockerStorageModel
   @ObservedObject var audit: DashboardAuditModel
   @ObservedObject var drive: DriveBreakdownModel
-  @ObservedObject var worktrees: DeveloperBrowserModel
   @ObservedObject var restarts: RestartReportModel
   @State private var pending: PendingProcessAction?
 
@@ -31,8 +30,7 @@ struct BlitzOverviewView: View {
         OverviewDashboard(
           monitor: monitor, memory: memory, processes: processes, recovery: recovery,
           navigation: navigation, storage: storage, drive: drive, history: history,
-          worktrees: worktrees, restarts: restarts,
-          pending: $pending)
+          restarts: restarts, pending: $pending)
         if audit.progress.startedAt == nil {
           Button("Run a full checkup") { audit.check(models) }
             .blitzButton(.quiet).controlSize(.small)
