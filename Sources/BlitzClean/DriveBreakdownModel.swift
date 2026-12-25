@@ -17,7 +17,6 @@ final class DriveBreakdownModel: ObservableObject {
   /// Display order from the last complete scan, so rows keep their place while sizes change.
   @Published private(set) var rank: [String: Int] = [:]
 
-  nonisolated static let freshInterval: TimeInterval = 10 * 60
   private let history: CleanupOverviewModel
   private let catalog: DriveCatalog
   private let store = AppData.file("drive-breakdown.json")
@@ -71,11 +70,20 @@ final class DriveBreakdownModel: ObservableObject {
     }
   }
 
-  func scanIfNeeded(maximumAge: TimeInterval = freshInterval) {
+  /// How old a scan may be when a page opens. A scan reads every file on the drive, so while there is plenty
+  /// of room one a day is enough; when space is short people act on the sizes, so they need to be current.
+  nonisolated static func maximumAge(_ capacity: DiskCapacityInput) -> TimeInterval {
+    DiskSpacePolicy.status(capacity) == .healthy ? 24 * 60 * 60 : 10 * 60
+  }
+
+  func scanIfNeeded() {
     guard !isScanning else { return }
-    if let breakdown, Date.now.timeIntervalSince(breakdown.scannedAt) < maximumAge {
-      refreshCapacity()
-      return
+    refreshCapacity()
+    if let breakdown {
+      let capacity = breakdown.capacity
+      let maximumAge = Self.maximumAge(
+        .init(available: capacity.available, total: capacity.total))
+      if Date.now.timeIntervalSince(breakdown.scannedAt) < maximumAge { return }
     }
     scan()
   }
