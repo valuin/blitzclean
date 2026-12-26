@@ -55,7 +55,7 @@ struct DevProcessTests {
       "/Users/me/.local/bin/claude --session-id 9fa76d0f-ad38-4285 --settings {}")
 
     #expect(process?.kind == .claudeCode)
-    #expect(process?.detail == "session 9fa76d0f · interactive")
+    #expect(process?.detail == "session 9fa76d0f, interactive")
     #expect(process?.projectName == "blitzreels")
   }
 

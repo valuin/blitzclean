@@ -3,15 +3,15 @@ import Testing
 
 @testable import BlitzClean
 
-struct OverviewProblemTests {
-  private func problem(_ id: String, urgency: Int) -> OverviewProblem {
-    OverviewProblem(
-      id: id, symbol: "", title: id, detail: "", urgency: urgency, fixTitle: "Fix",
-      fix: .openDrive, includes: nil, more: [])
+struct MacProblemTests {
+  private func problem(_ id: String, urgency: Int) -> MacProblem {
+    MacProblem(
+      id: id, title: id, detail: "", urgency: urgency, fixTitle: "Fix",
+      fix: .openDrive, more: [])
   }
 
   @Test func worstProblemComesFirstAndTiesKeepTheirOrder() {
-    let ordered = OverviewProblems.order([
+    let ordered = MacProblems.order([
       problem("disk", urgency: 1), problem("memory", urgency: 2), problem("agents", urgency: 1),
       problem("apps", urgency: 0),
     ])
@@ -19,22 +19,13 @@ struct OverviewProblemTests {
   }
 
   @Test func toneMapsToUrgency() {
-    #expect(OverviewProblems.urgency(.critical) == 2)
-    #expect(OverviewProblems.urgency(.warning) == 1)
-    #expect(OverviewProblems.urgency(.working) == 0)
+    #expect(MacProblems.urgency(.critical) == 2)
+    #expect(MacProblems.urgency(.warning) == 1)
+    #expect(MacProblems.urgency(.working) == 0)
   }
 }
 
-struct OverviewNameTests {
-  @Test func repeatedNamesAreCounted() {
-    #expect(
-      OverviewProblems.namesWithCounts(["a", "b", "a", "c", "b", "a"]) == "a ×3, b ×2, c")
-    #expect(
-      OverviewProblems.namesWithCounts(["a", "b", "c", "d", "e"]) == "a, b, c, d and 1 more")
-  }
-}
-
-struct OverviewBuilderTests {
+struct MacProblemBuilderTests {
   private static let gigabyte: UInt64 = 1_000_000_000
 
   private struct UnitFixture {
@@ -61,7 +52,7 @@ struct OverviewBuilderTests {
     let frozen: Int
   }
 
-  private func input(_ fixture: InputFixture) -> OverviewProblems.Input {
+  private func input(_ fixture: InputFixture) -> MacProblems.Input {
     .init(
       diskAvailable: fixture.diskFree * Self.gigabyte, diskTotal: 500 * Self.gigabyte,
       units: fixture.units, protectedRuntimePaths: fixture.protected, dependencyBytes: 0,
@@ -91,7 +82,7 @@ struct OverviewBuilderTests {
   }
 
   @Test func fullDiskOffersOldListedSimulatorsAndCachesButNotProtectedOnes() throws {
-    let problems = OverviewProblems.make(
+    let problems = MacProblems.make(
       input(
         .init(
           diskFree: 10, units: simulators, protected: ["/fixture/18.4"], memory: .good,
@@ -104,11 +95,11 @@ struct OverviewBuilderTests {
       return
     }
     #expect(units.map(\.id) == ["18.6", "npm"])
-    #expect(disk.detail.contains("Old downloads of iOS 18.4"))
+    #expect(disk.detail.contains("refused to remove iOS 18.4"))
   }
 
   @Test func healthyDiskWithLittleToFreeShowsNothing() {
-    let problems = OverviewProblems.make(
+    let problems = MacProblems.make(
       input(
         .init(
           diskFree: 300, units: Array(simulators.suffix(2)), protected: [], memory: .good,
@@ -117,7 +108,7 @@ struct OverviewBuilderTests {
   }
 
   @Test func frozenAppsLeadAndAgentsWithoutRoomAppear() {
-    let problems = OverviewProblems.make(
+    let problems = MacProblems.make(
       input(
         .init(
           diskFree: 300, units: [], protected: [], memory: .good, sessions: 6, frozen: 1)))

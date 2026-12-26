@@ -100,18 +100,8 @@ struct PermissionSetupSection: View {
   var body: some View {
     let state = state
     if !state.pending.isEmpty {
-      VStack(alignment: .leading, spacing: 10) {
-        BlitzSectionHeader(title: "Finish setup", count: nil) {
-          Text("\(3 - state.missing.count) of 3 allowed").font(BlitzType.caption).monospacedDigit()
-            .foregroundStyle(BlitzUI.secondaryText)
-        }
-        VStack(spacing: 0) {
-          let rows = state.pending.map(row)
-          ForEach(rows, id: \.kind) { row in
-            permissionRow(row)
-            if row.kind != rows.last?.kind { BlitzRowDivider(leading: 56) }
-          }
-        }.blitzTable()
+      SettingsGroup("Permissions") {
+        ForEach(state.pending.map(row), id: \.kind) { permissionRow($0) }
         skippedLine(state)
       }
     } else if !state.skippedMissing.isEmpty {
@@ -123,7 +113,7 @@ struct PermissionSetupSection: View {
     let skipped = state.skippedMissing
     if !skipped.isEmpty {
       HStack(spacing: 6) {
-        Text("Not needed: \(skipped.map(\.title).joined(separator: ", ")).")
+        Text("Skipped: \(skipped.map(\.title).joined(separator: ", ")).")
           .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
         Button("Ask again") { setSkipped(state.skipped.subtracting(skipped)) }
           .buttonStyle(.plain).font(BlitzType.caption).underline()
@@ -138,7 +128,6 @@ struct PermissionSetupSection: View {
 
   private struct Row {
     let kind: PermissionKind
-    let symbol: String
     let reason: String
     let action: () -> Void
   }
@@ -147,7 +136,7 @@ struct PermissionSetupSection: View {
     switch kind {
     case .notifications:
       .init(
-        kind: kind, symbol: "bell.badge", reason: "Warn you before memory or disk runs out.",
+        kind: kind, reason: "Warn you before memory or disk runs out.",
         action: {
           Task {
             await memory.configureNotifications(requestPermission: true)
@@ -156,29 +145,27 @@ struct PermissionSetupSection: View {
         })
     case .accessibility:
       .init(
-        kind: kind, symbol: "hand.raised", reason: "Detect frozen app windows on Revive apps.",
+        kind: kind, reason: "Show which apps are frozen.",
         action: { recovery.openAccessibilitySettings() })
     case .fullDiskAccess:
       .init(
-        kind: kind, symbol: "internaldrive",
-        reason: "Measure protected folders such as Mail, Safari and other users' data.",
+        kind: kind,
+        reason: "Measure protected folders such as Mail and Safari.",
         action: { SystemSettingsPane.fullDiskAccess.open() })
     }
   }
 
   private func permissionRow(_ row: Row) -> some View {
     HStack(spacing: 12) {
-      Image(systemName: row.symbol).font(.system(size: 14))
-        .foregroundStyle(BlitzUI.secondaryText).frame(width: 28)
       VStack(alignment: .leading, spacing: 2) {
-        Text(row.kind.title).font(BlitzType.rowTitle)
-        Text(row.reason).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
+        Text(row.kind.title)
+        Text(row.reason).font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
       }
       Spacer(minLength: 12)
-      Button("Not needed") { setSkipped(state.skipped.union([row.kind])) }
-        .blitzButton(.quiet).controlSize(.small)
-        .help("Hide this request and its badge. You can ask again later.")
-      Button("Allow…", action: row.action).blitzButton(.secondary).controlSize(.small)
-    }.blitzRow()
+      Button("Skip") { setSkipped(state.skipped.union([row.kind])) }
+        .blitzButton(.quiet)
+        .help("Stop asking for this. You can ask again later.")
+      Button("Allow…", action: row.action).blitzButton(.secondary)
+    }.frame(minHeight: 44)
   }
 }

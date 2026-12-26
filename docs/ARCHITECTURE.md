@@ -7,15 +7,17 @@ The `BlitzClean` target in `Sources/BlitzClean` builds the executable; tests liv
 
 ## Main experience
 
-- `BlitzDashboardView`: one window for Overview, Memory, CPU, Storage, Revive apps, Projects, and Settings.
-- `BlitzStorageView`: Browse (the default), Inventory, and Cleanup, without nested tabs.
+- `BlitzDashboardView`: one window for Apps, Projects, Storage, and Settings.
+- `BlitzListDetail`: the list and details layout every page uses.
+- `AppsPage`: everything running, from the pure `AppsListing.rows`; `MacDetail` is the first row's details.
+- `WorkspaceProjectsView`: repositories, worktrees, other folders, and processes left by closed apps.
+- `StoragePage`: Usage (`DriveUsageView`), Browse, and Clean up (`StorageCleanupView`).
 - `FolderExplorerView` / `FolderExplorerModel`: clickable directory rows, navigation history,
   asynchronous listings and recursive sizes, and reviewed Move to Trash.
 - `BlitzDesign`: shared buttons, search fields, and neutral selection controls matched to BlitzRecorder.
 - `BlitzTrayView`: compact live status and actions. Opening it never starts a disk scan.
 - `SystemMonitor`: two-second host CPU/VM samples; bounded CPU and memory histories.
 - `CPUProcessReader`: per-process CPU deltas from `proc_pid_rusage`, with process-start identity checks.
-- `MemoryControlView`: apps and AI sessions, direct normal Quit, inline Force Quit review, and pressure history.
 - `AppRecoveryModel`: current macOS app roster, expiring health checks, independent recovery, and recent crashes.
 - `QuickCleanModel` / `CacheCleaner`: bounded allowlist scan, age and activity checks, reviewed cache deletion.
 - `LargeFileReviewView`: persistent file review, media filters, and identity-checked Move to Trash.
@@ -25,8 +27,8 @@ The `BlitzClean` target in `Sources/BlitzClean` builds the executable; tests liv
 
 ## Developer tools
 
-Projects owns server/worker controls; Storage Cleanup owns worktrees, dependencies, Docker, and rebuildable data.
-Memory owns pressure history and AI sessions, while Storage Browse owns directory and large-file review.
+Projects owns server/worker controls; Clean up owns worktrees, dependencies, Docker, and rebuildable data.
+Apps owns pressure history and AI sessions, while Browse owns directory and large-file review.
 
 These tools share the dashboard instead of opening a separate developer window.
 Deeper scanners run on demand or under their own refresh policies.
@@ -34,7 +36,7 @@ Deeper scanners run on demand or under their own refresh policies.
 ## Refresh cadence and measured results
 
 Every background reader takes its interval from `RefreshCadence` (system totals, process scan, per-app memory,
-Revive checks, Docker). Intervals grow while another app is in front and double or triple at warning and
+frozen-app checks, Docker). Intervals grow while another app is in front and double or triple at warning and
 critical memory pressure, so BlitzClean slows down with the Mac instead of adding load. Pressure protection
 keeps its own 2-second sampler and the cleanup history sync stays at 3 seconds (one small file).
 
@@ -42,8 +44,8 @@ Actions report what they changed, not what they expected to free: `ResourceReadi
 memory before an action and again once macOS has settled, and `MeasuredResult` words the difference. Drive
 deletions, Quit and Stop, and Close idle use it.
 
-Overview's decisions live in `OverviewProblems.make`, a pure function of an `Input` snapshot that returns
-problems with an `OverviewFix`; the view only renders cards and performs the fix.
+What to fix is decided in `MacProblems.make`, a pure function of an `Input` snapshot that returns problems
+with a `MacFix`; the view only renders them and performs the fix.
 
 ## Safety boundaries
 
@@ -187,7 +189,7 @@ Crash-report discovery is throttled to at most once per 30 seconds; the per-app 
 
 ## Storage scan scopes and profiling
 
-Overview and Cleanup use the cleanup scope. The full inventory is requested by Inventory only, with its own
+Clean up uses the cleanup scope. A full inventory has its own
 freshness timestamp; an inventory request made during a cleanup scan is queued. Cleanup merges its measured
 categories into the cached inventory instead of dropping untouched inventory sections.
 `DependencyFileScan` discovers folders with native FTS traversal, prunes nested dependencies, and removes
@@ -195,13 +197,3 @@ redundant scan roots. At most four workers collect allocated and apparent sizes 
 within each target and never following symlinks. Unreadable targets are excluded from measured cleanup results.
 Project activity traversal skips generated trees and returns Unknown on budget exhaustion or read failure.
 `PerformanceBenchmarks` is an opt-in read-only harness; see [Performance](PERFORMANCE.md) for commands and results.
-
-## Dashboard audit
-
-`DashboardAuditModel` owns the user-triggered audit in `BlitzDashboardView`, so leaving Overview does not restart
-or lose work. It coordinates existing scanners without adding background polling when idle, publishes each
-completed check separately, and rejects overlapping audits. `AuditProgress` keeps unavailable and incomplete
-checks explicit. `AuditFindings` derives ranked, typed actions; previous-run values are gated on check completion.
-`OverviewCleanCard` renders the initial, checking, finding, quiet, and cleanup-result states from one presentation.
-`StorageCleanupFocus` routes a recommendation to its owning cleanup section. Cache removal still goes through
-`QuickCleanModel`; the dashboard retains its outcome while rechecking the Mac and refreshing disk measurements.

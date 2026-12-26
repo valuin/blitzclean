@@ -26,31 +26,30 @@
 
 BlitzClean is for developers and creators whose Macs fill up with builds, caches, simulators, AI agents,
 and dev servers. It shows CPU, memory, and free disk space in the menu bar, tells you which one is the
-bottleneck, and gives you one window to act: quit or pause what is using memory, revive frozen apps,
+bottleneck, and gives you one window to act: quit or pause what is using memory, unfreeze apps,
 and remove data that tools rebuild on their own.
 
-Nothing leaves your Mac. Overview offers one-click cleanup of eligible rebuildable caches;
-other removals are reviewed first, and personal files go to the Trash.
+Nothing leaves your Mac. Rebuildable data is deleted only after you confirm it, and
+personal files go to the Trash.
 
 ## What you can do
 
-- Clean old, rebuildable caches from Overview with one click, with activity checks, animated progress,
-  and a result showing removed cache bytes separately from the change in free disk space.
+- Delete old, rebuildable caches after one review, with checks that nothing is using them.
 - See the limiting resource at a glance. The menu bar shows live numbers, and a warning names what is short
   (memory, swap, disk reserve, or CPU) with one instruction.
 - Free memory by stopping apps, AI workers, and project services. Suspend/Resume keeps worker memory allocated.
 - Open independent emergency controls with Control–Option–Command–R, even while the dashboard is busy.
   Select local workers or the shared Codex app, then Stop; Force Stop requires confirmation.
 - Stop project dev servers and associated Docker containers together, preserving database volumes.
-- Inspect individual process footprints in Memory → Processes, sorted by RAM and searchable by name, owner,
+- Inspect individual process footprints in Apps → Processes, sorted by RAM and searchable by name, owner,
   project path, or PID. Restricted measurements stay marked as unavailable.
-- Revive apps that stopped or froze, and see whether each one actually recovered.
+- Unfreeze apps that stopped, and see whether each one actually recovered.
 - Find leftover processes in Projects, with their RAM, CPU, folder, and uptime. Quit one directly;
   Force Quit and Quit all ask first. AI sessions and protected projects keep their existing controls.
 - Find what fills your disk by browsing every drive with folder sizes, or by ranking the largest files.
 - Review caches, `node_modules`, build output, simulators, Docker, and merged worktrees before removing them,
   and see when removed folders grow back.
-- Reduce supported System Data in Storage → Cleanup: eligible browser and developer caches, plus crash and
+- Reduce supported System Data in Storage → Clean up: eligible browser and developer caches, plus crash and
   hang reports older than 30 days. Reports require explicit selection and review.
 - Filter large videos and images, find exact duplicates, and make smaller copies with FFmpeg.
 
@@ -89,9 +88,9 @@ Version 1.2.0 and earlier have no updater; download 1.3.0 once by hand and later
 
 ## Safety
 
-- Scans never delete anything. Overview's Clean button explicitly removes all eligible known caches;
+- Scans never delete anything. Every permanent deletion asks for confirmation;
   Storage offers individual selection and inline review for other removals.
-- Personal files and folders go to the Trash. BlitzClean never empties the Trash for you.
+- Personal files and folders go to the Trash. BlitzClean empties the Trash only when you confirm it.
 - Rebuildable data (caches, dependencies, build output) and explicitly reviewed old diagnostic reports can
   be permanently deleted. Dependencies, build output, and reports keep their separate review flows.
 - Running tools, open files, recent changes, and protected paths block removal.

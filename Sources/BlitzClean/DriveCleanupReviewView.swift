@@ -16,11 +16,11 @@ struct DriveCleanupReviewView: View {
   private var protection: DriveKeptFolders { .init(drive: drive) }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 32) {
       if let status { BlitzStatusLine(text: status, tone: .working) }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          Text("Exact duplicates").font(BlitzType.title)
+          Text("Exact duplicates").font(BlitzType.headline)
           Spacer()
           Button(comparing ? "Stop comparison" : "Compare largest files") {
             comparing.toggle()
@@ -31,8 +31,10 @@ struct DriveCleanupReviewView: View {
         if comparing { BlitzProgressBar(fraction: nil, height: 3) }
         if let comparison {
           Text(
-            "\(comparison.groups.count) matching groups · \(comparison.skipped) skipped"
-              + (comparison.limited ? " · comparison incomplete" : "")
+            "\(comparison.groups.count) sets of duplicates."
+              + (comparison.skipped > 0
+                ? " \(comparison.skipped) files could not be compared." : "")
+              + (comparison.limited ? " There may be more." : "")
           )
           .font(BlitzType.caption)
           ForEach(comparison.groups) { group in
@@ -42,7 +44,7 @@ struct DriveCleanupReviewView: View {
               return left == right ? $0.path < $1.path : left
             }
             if let keeper = files.first {
-              Text("Keep · " + keeper.path).font(BlitzType.caption).textSelection(.enabled)
+              Text("Keep " + keeper.path).font(BlitzType.caption).textSelection(.enabled)
               ForEach(files.dropFirst()) { file in
                 HStack {
                   Text(file.path).font(BlitzType.body).lineLimit(2).truncationMode(.middle).help(
@@ -52,7 +54,7 @@ struct DriveCleanupReviewView: View {
                   if protection.protects(file.path) {
                     Text("Kept").font(BlitzType.caption)
                   } else {
-                    Button("Review copy") {
+                    Button("Move to Trash…") {
                       pending = .init(
                         file: file, keeper: keeper, digest: group.digest, drive: drive)
                     }
@@ -60,11 +62,10 @@ struct DriveCleanupReviewView: View {
                   }
                 }
               }
-              Divider()
             }
           }
         }
-      }.blitzCard(padding: 16)
+      }
       if let pending {
         BlitzConfirmation(
           title: "Move this copy to Trash?",
@@ -77,22 +78,22 @@ struct DriveCleanupReviewView: View {
         $0.value > $1.value
       }
       VStack(alignment: .leading, spacing: 10) {
-        Text("Rebuildable folders").font(BlitzType.title)
-        if builds.isEmpty { Text("No matching build folders to review.").font(BlitzType.body) }
+        Text("Build folders").font(BlitzType.headline)
+        if builds.isEmpty { Text("None found.").font(BlitzType.body) }
         ForEach(builds.prefix(20), id: \.key) { folder in
           HStack {
             Text(folder.key).font(BlitzType.body).lineLimit(2).truncationMode(.middle).help(
               folder.key)
             Spacer()
             Text(ByteText.capacity(folder.value)).monospacedDigit()
-            Button("Review folder") { browse(folder.key) }
+            Button("Browse") { browse(folder.key) }
               .blitzButton(.secondary)
           }
         }
-      }.blitzCard(padding: 16)
+      }
       VStack(alignment: .leading, spacing: 10) {
         HStack {
-          Text("Keep always").font(BlitzType.title)
+          Text("Never clean up").font(BlitzType.headline)
           Spacer()
           Button("Choose folder…") {
             guard let path = Finder.chooseFolder() else { return }
@@ -111,20 +112,20 @@ struct DriveCleanupReviewView: View {
             status = nil
           }.blitzButton(.secondary)
         }
-        Text("Folders excluded from cleanup on this drive.").font(BlitzType.caption)
+        Text("Files in these folders are never suggested.").font(BlitzType.caption)
           .foregroundStyle(BlitzUI.secondaryText)
         ForEach(kept, id: \.self) { relative in
           HStack {
             Text(relative.isEmpty ? drive.name : relative).font(BlitzType.body)
             Spacer()
-            Button("Allow cleanup") {
+            Button("Remove") {
               protection.set(kept.filter { $0 != relative })
               kept = protection.folders
             }
             .blitzButton(.quiet)
           }
         }
-      }.blitzCard(padding: 16).disabled(moving)
+      }.disabled(moving)
     }
     .onAppear { kept = protection.folders }
     .task(id: comparing) {

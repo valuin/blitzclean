@@ -81,7 +81,7 @@ struct DiskAssessment: Sendable {
         sample.available > DiskSpacePolicy.reserveBytes ? DiskSpacePolicy.reserveLabel : "10 GiB"
       parts.append("\(reserve) reserve in ~\(max(1, Int(minutesToReserve)))m at this rate")
     }
-    return parts.joined(separator: " · ")
+    return parts.joined(separator: ", ")
   }
 }
 

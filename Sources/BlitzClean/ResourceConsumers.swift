@@ -7,7 +7,7 @@ enum ConsumerKind: String, Equatable, Sendable {
   case aiSession
   /// An app with all its helpers.
   case app
-  /// Tools started from a terminal, grouped by program and project, such as `node · fmx_ws`.
+  /// Tools started from a terminal, grouped by program and project, such as `node. Fmx_ws`.
   case workload
   /// macOS services; shown for context, never stopped from here.
   case system
@@ -68,7 +68,7 @@ enum ResourceConsumers {
         case .system: "macOS services"
         case .app: first.bundleApp ?? first.name
         default:
-          first.directory.map { "\(first.name) · \(PathName.last($0))" }
+          first.directory.map { "\(first.name) in \(PathName.last($0))" }
             ?? first.name
         }
       consumers.append(
@@ -200,9 +200,9 @@ enum SystemProcessNames {
     let name = process.name
     return switch name {
     case "mds", "mds_stores", "mdworker", "mdworker_shared", "mdsync", "corespotlightd":
-      .init(title: "Spotlight indexing", detail: "Indexes new files · finishes on its own")
+      .init(title: "Spotlight indexing", detail: "Indexes new files. Finishes on its own")
     case "kernel_task":
-      .init(title: "macOS cooling", detail: "Holds the CPU back to cool the Mac · close heavy apps")
+      .init(title: "macOS cooling", detail: "Holds the CPU back to cool the Mac. Close heavy apps")
     case "WindowServer":
       .init(title: "Screen drawing", detail: "More windows, displays or animations raise it")
     case "photoanalysisd", "mediaanalysisd", "photolibraryd":
@@ -210,7 +210,7 @@ enum SystemProcessNames {
     case "backupd", "backupd-helper":
       .init(title: "Time Machine backup", detail: "Stops when the backup finishes")
     case "cloudd", "bird", "fileproviderd", "nsurlsessiond":
-      .init(title: "iCloud sync", detail: "Uploads or downloads files · finishes on its own")
+      .init(title: "iCloud sync", detail: "Uploads or downloads files. Finishes on its own")
     case "softwareupdated", "mobileassetd":
       .init(title: "Software update", detail: "Downloads macOS components")
     case "syspolicyd", "XProtect", "XprotectService":
@@ -228,7 +228,7 @@ enum SystemProcessNames {
       .init(title: "Audio", detail: "Plays and records sound")
     default:
       if name.localizedCaseInsensitiveContains("spotlight") {
-        .init(title: "Spotlight", detail: "Indexes files and suggestions · finishes on its own")
+        .init(title: "Spotlight", detail: "Indexes files and suggestions. Finishes on its own")
       } else if isSystem(process.executable) {
         .init(title: name, detail: "Part of macOS")
       } else {
@@ -248,9 +248,9 @@ enum SystemProcessNames {
 
   private static func location(_ process: Process) -> String {
     if let bundle = ResourceOwnership.appBundle(process.executable) {
-      return "Runs without a window · \((bundle as NSString).abbreviatingWithTildeInPath)"
+      return "Runs without a window from \((bundle as NSString).abbreviatingWithTildeInPath)"
     }
     let folder = URL(fileURLWithPath: process.executable).deletingLastPathComponent().path
-    return "\(process.name) · \((folder as NSString).abbreviatingWithTildeInPath)"
+    return "\(process.name) in \((folder as NSString).abbreviatingWithTildeInPath)"
   }
 }

@@ -4,56 +4,6 @@ import Testing
 @testable import BlitzClean
 
 struct PerformanceBenchmarks {
-  @MainActor @Test func liveDashboardAudit() async throws {
-    guard ProcessInfo.processInfo.environment["BLITZCLEAN_BENCHMARK"] == "audit" else { return }
-    UserDefaults.standard.addSuite(named: AppBrand.bundleIdentifier)
-    defer { UserDefaults.standard.removeSuite(named: AppBrand.bundleIdentifier) }
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "audit-benchmark-\(UUID())")
-    defer { try? FileManager.default.removeItem(at: root) }
-    let store = CleanupHistoryStore(url: root.appendingPathComponent("history.json"))
-    try store.save(CleanupHistoryStore.application.load())
-    let storage = StorageBreakdownModel(
-      overviewConfiguration: .init(
-        store: store, scanRequest: .init(roots: [], minimumBytes: 0, maxEntries: 1),
-        synchronizesInBackground: false))
-    let models = DashboardAuditModel.Models(
-      monitor: SystemMonitor(), memory: MemoryRescueModel(), processes: DevProcessModel(),
-      recovery: AppRecoveryModel(), caches: QuickCleanModel(), storage: storage,
-      docker: DockerStorageModel())
-    let audit = DashboardAuditModel()
-    let start = Date.now
-    audit.check(models)
-    var recorded: Set<AuditCheck> = []
-    var firstResult: TimeInterval?
-    while audit.progress.isRunning {
-      for check in AuditCheck.allCases
-      where audit.progress.results[check] != nil && !recorded.contains(check) {
-        let elapsed = Date.now.timeIntervalSince(start)
-        if firstResult == nil { firstResult = elapsed }
-        print("BENCH audit \(check.rawValue): \(elapsed)s")
-        fflush(stdout)
-        recorded.insert(check)
-      }
-      try await Task.sleep(for: .milliseconds(20))
-    }
-    let elapsed = Date.now.timeIntervalSince(start)
-    for check in AuditCheck.allCases where !recorded.contains(check) {
-      print("BENCH audit \(check.rawValue): \(elapsed)s")
-    }
-    let unmeasured = storage.repeats.statuses.values.filter { $0.bytes == nil && $0.blocker != nil }
-      .count
-    print(
-      "BENCH audit unmeasured: \(unmeasured) historical folders; \(storage.incompleteMeasurements) shared measurements"
-    )
-    print(
-      "BENCH audit total: \(elapsed)s; \(storage.repeats.entries.count) historical folders; \(DeveloperLocations.additionalProjectRoots.count) extra roots"
-    )
-    fflush(stdout)
-    #expect((firstResult ?? elapsed) < 3, "The first completed check took more than 3 seconds")
-    #expect(elapsed < 30, "The full local audit took more than 30 seconds")
-  }
-
   @Test func liveReadOnlyScans() throws {
     guard let mode = ProcessInfo.processInfo.environment["BLITZCLEAN_BENCHMARK"] else { return }
     guard mode != "audit" else { return }

@@ -147,7 +147,6 @@ These opt-in tests read real machine data and are skipped in ordinary test runs:
 ```sh
 BLITZCLEAN_BENCHMARK=storage swift test -c release --filter PerformanceBenchmarks
 BLITZCLEAN_BENCHMARK=fast swift test -c release --filter PerformanceBenchmarks
-BLITZCLEAN_BENCHMARK=audit swift test -c release --filter liveDashboardAudit
 ```
 
 The storage mode runs the cleanup path and asserts its 25-second local scan budget.

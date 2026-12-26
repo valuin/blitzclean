@@ -49,7 +49,7 @@ enum EmergencyInventory {
       EmergencyTarget(
         id: thread.id, name: thread.displayName,
         detail: thread.tool == .codexDesktop
-          ? "Local Codex workers · \(thread.directory ?? "shared")" : thread.identityDetail,
+          ? "Codex workers in \(thread.directory ?? "shared")" : thread.identityDetail,
         identities: thread.processIDs.compactMap { identities[$0] }, bytes: thread.memoryBytes,
         isSharedApp: false, appName: thread.tool.appName)
     }
@@ -76,7 +76,7 @@ enum EmergencyInventory {
       targets.append(
         .init(
           id: "process-\(root)", name: PathName.last(directory),
-          detail: "Local workload · PID \(root)", identities: ids.compactMap { identities[$0] },
+          detail: "Process ID \(root)", identities: ids.compactMap { identities[$0] },
           bytes: ids.reduce(0) { $0 + (footprints[$1] ?? 0) }, isSharedApp: false))
     }
     for identity in identities.values

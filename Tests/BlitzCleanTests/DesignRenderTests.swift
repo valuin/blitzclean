@@ -51,58 +51,94 @@ struct DesignRenderTests {
     for _ in 0..<40 where processes.threads.isEmpty {
       try await Task.sleep(for: .milliseconds(250))
     }
+    let storage = StorageBreakdownModel()
+    let caches = QuickCleanModel()
+    let developer = DeveloperBrowserModel()
+    let workspaces = WorkspaceController()
     for page in CleanPage.allCases {
       navigation.page = page
-      let view = BlitzDashboardView(
-        monitor: monitor, memory: memory, cleanup: QuickCleanModel(),
-        storage: StorageBreakdownModel(), navigation: navigation,
-        developerBrowser: DeveloperBrowserModel(), processes: processes,
-        workspaces: WorkspaceController(), services: services
-      )
-      try await write(view, to: directory.appendingPathComponent("\(page.rawValue).png"))
+      try await write(
+        BlitzDashboardView(
+          monitor: monitor, memory: memory, cleanup: caches, storage: storage,
+          navigation: navigation, developerBrowser: developer, processes: processes,
+          workspaces: workspaces, services: services),
+        to: directory.appendingPathComponent("\(page.rawValue).png"), wait: .seconds(4))
     }
+    navigation.page = .apps
+    let consumers = processes.consumers.filter { $0.kind != .system }
+    for (name, id) in [
+      ("Apps session", consumers.first { $0.kind == .aiSession }?.id),
+      ("Apps app", consumers.first { $0.kind == .app }?.id),
+    ] {
+      guard let id else { continue }
+      navigation.selectedApp = id
+      try await write(
+        AppsPage(
+          models: .init(
+            monitor: monitor, memory: memory, processes: processes, recovery: recovery,
+            storage: storage, restarts: restarts), navigation: navigation
+        ).blitzTheme(), to: directory.appendingPathComponent("\(name).png"),
+        size: .init(width: 880, height: 760))
+    }
+    let folder = processes.threads.compactMap { $0.directory.flatMap(WorkspaceCatalog.root) }.first
+    for (name, selection) in [
+      ("Projects worktree", folder.map { "worktree:" + $0 }),
+      ("Projects leftover", processes.visibleLeftovers.first.map { "leftover:" + $0.id }),
+    ] {
+      guard let selection else { continue }
+      try await write(
+        WorkspaceProjectsView(
+          processes: processes, controller: workspaces, monitor: monitor, selection: selection
+        ).blitzTheme(), to: directory.appendingPathComponent("\(name).png"),
+        size: .init(width: 880, height: 760))
+    }
+    navigation.page = .storage
+    try await write(
+      DriveUsageView(
+        model: storage.drive, inventory: .shared, header: { BlitzPageHeader(title: "Storage") {} },
+        onDrive: { _ in }, onBrowse: { _ in }, onCleanup: { _ in }, selection: "caches.npm",
+        expanded: [.caches]
+      ).blitzTheme(), to: directory.appendingPathComponent("Storage caches.png"),
+      size: .init(width: 880, height: 900))
+    let saved = UserDefaults.standard.string(forKey: "storage.cleanupCategory")
+    for category in CleanupCategory.allCases {
+      UserDefaults.standard.set(category.rawValue, forKey: "storage.cleanupCategory")
+      try await write(
+        StorageCleanupView(
+          storage: storage, caches: caches, docker: services.docker,
+          worktrees: .init(model: developer, processes: processes, workspaces: workspaces),
+          onSearchDrives: {}
+        ).blitzTheme(), to: directory.appendingPathComponent("Clean up \(category.rawValue).png"),
+        wait: .seconds(category == .caches ? 15 : 1), size: .init(width: 880, height: 700))
+    }
+    UserDefaults.standard.set(saved, forKey: "storage.cleanupCategory")
+    navigation.storagePage = .browse
+    try await write(
+      StoragePage(
+        cleanup: caches, storage: storage, navigation: navigation, docker: services.docker,
+        folders: services.folders, monitor: monitor,
+        worktrees: .init(model: developer, processes: processes, workspaces: workspaces)
+      ).blitzTheme(), to: directory.appendingPathComponent("Storage browse.png"),
+      size: .init(width: 880, height: 760))
     try await write(
       BlitzTrayView(
         monitor: monitor, memory: memory, recovery: recovery, navigation: navigation,
-        updates: AppUpdateController { _ in nil }, processes: processes),
-      to: directory.appendingPathComponent("Tray.png"), size: .init(width: 340, height: 820))
-    let storage = StorageBreakdownModel()
+        updates: AppUpdateController { _ in nil }, processes: processes
+      ).frame(maxHeight: .infinity, alignment: .top).background(BlitzUI.canvasBackground),
+      to: directory.appendingPathComponent("Tray.png"), size: .init(width: 320, height: 620))
     try await write(
-      StorageCleanupView(
-        storage: storage, caches: QuickCleanModel(), docker: DockerStorageModel(),
-        worktrees: .init(
-          model: DeveloperBrowserModel(), processes: processes, workspaces: WorkspaceController()),
-        onSearchDrives: {}
-      )
-      .background(BlitzUI.canvasBackground).environment(\.colorScheme, .dark),
-      to: directory.appendingPathComponent("Storage cleanup.png"), wait: .seconds(20),
-      size: .init(width: 1080, height: 2600))
-    try await write(
-      DriveBreakdownView(
-        model: storage.drive, worktrees: DeveloperBrowserModel(), history: storage.overview,
-        startupName: "Macintosh HD", onDrive: { _ in }, onBrowse: { _ in }, onCleanup: { _ in }
-      )
-      .background(BlitzUI.canvasBackground).environment(\.colorScheme, .dark),
-      to: directory.appendingPathComponent("Storage drive.png"),
-      size: .init(width: 1080, height: 3600))
-    let background = BackgroundLoadModel()
-    try await write(
-      BackgroundLoadSection(model: background, resources: processes.resources, onConfirm: { _ in })
-        .padding(BlitzUI.pagePadding).frame(maxHeight: .infinity, alignment: .top)
-        .background(BlitzUI.canvasBackground).environment(\.colorScheme, .dark),
-      to: directory.appendingPathComponent("Memory background load.png"), wait: .seconds(6),
-      size: .init(width: 1080, height: 900))
-    try await write(
-      MemoryGuardControls(model: memory).padding(BlitzUI.pagePadding)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(BlitzUI.canvasBackground).environment(\.colorScheme, .dark),
-      to: directory.appendingPathComponent("Settings memory guard.png"),
-      size: .init(width: 1080, height: 360))
+      BlitzConfirmation(
+        title: "Delete 4.2 GB?",
+        message:
+          "npm / cache · 2.6 GB\nBun / install cache · 1.6 GB\n\nApps can rebuild these caches.",
+        confirmTitle: "Delete 2 items", onConfirm: {}, onCancel: {}
+      ).blitzTheme(), to: directory.appendingPathComponent("Confirmation.png"),
+      size: .init(width: 640, height: 260))
   }
 
   private func write(
     _ view: some View, to url: URL, wait: Duration = .seconds(2),
-    size: CGSize = .init(width: 1080, height: 760)
+    size: CGSize = .init(width: 1120, height: 760)
   ) async throws {
     let host = NSHostingView(rootView: view.frame(width: size.width, height: size.height))
     host.frame = NSRect(origin: .zero, size: size)

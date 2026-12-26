@@ -214,12 +214,12 @@ struct AppRecoveryTests {
       detail:
         "ChatGPT: Resume sent · check the app. One resume request sent. One resume request was sent.",
       sample: nil, apps: [], resources: nil)
-    #expect(legacy.displayTitle == "ChatGPT · Revived")
+    #expect(legacy.displayTitle == "ChatGPT: Unfrozen")
     let current = MemoryIncident(
       id: UUID(), date: .now, kind: "app-recovery",
       detail: "Discord: Not responding. It's running, but its window hasn't responded.",
       sample: nil, apps: [], resources: nil)
-    #expect(current.displayTitle == "Discord · Not responding")
+    #expect(current.displayTitle == "Discord: Not responding")
   }
 
   @MainActor

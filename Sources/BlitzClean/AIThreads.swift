@@ -61,7 +61,7 @@ struct AIThread: Identifiable, Equatable, Sendable {
     }
     if let hostName { parts.append(hostName) }
     if let processID = processIDs.first { parts.append("PID \(processID)") }
-    return parts.joined(separator: " · ")
+    return parts.joined(separator: ", ")
   }
 
   func matches(_ query: String) -> Bool {
@@ -272,7 +272,7 @@ enum AIThreadGrouping {
           let name =
             cluster.count >= 3
             ? AITool.codexDesktop.title
-            : "Codex · \(shellCommand(first.arguments) ?? executableName(first.arguments))"
+            : "Codex: \(shellCommand(first.arguments) ?? executableName(first.arguments))"
           let start = input.startTimes[first.processID].map { Int($0) } ?? 0
           threads.append(make("codex-\(processID)-\(start)", .codexDesktop, name, nil, ids))
         }

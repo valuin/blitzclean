@@ -16,41 +16,35 @@ enum BlitzType {
 }
 
 enum BlitzUI {
-  static let mint = Color(red: 0.09, green: 1.0, blue: 0.65)
-  static let lavender = mint
-  static let warning = Color(red: 1.0, green: 0.72, blue: 0.22)
-  static let recordRed = Color(red: 1.0, green: 0.27, blue: 0.27)
-  static let canvasBackground = Color(red: 0.035, green: 0.035, blue: 0.043)
-  static let panelBackground = Color(white: 0.105)
-  static let sidebarBackground = panelBackground
-  static let menuFill = Color(white: 0.13)
+  static let mint = Color(red: 0.204, green: 0.843, blue: 0.596)
+  static let warning = Color(red: 1.0, green: 0.72, blue: 0.29)
+  static let recordRed = Color(red: 1.0, green: 0.41, blue: 0.38)
+  static let canvasBackground = Color(white: 0.088)
+  static let sidebarBackground = Color(white: 0.12)
+  static let menuFill = Color(white: 0.155)
   static let panelStroke = Color.white.opacity(0.10)
-  static let separator = Color.white.opacity(0.08)
-  static let cardFill = Color.white.opacity(0.035)
-  static let quietFill = Color.white.opacity(0.045)
-  static let controlFill = Color.white.opacity(0.055)
-  static let hoverFill = Color.white.opacity(0.075)
-  static let selectedFill = Color.white.opacity(0.10)
-  static let strongFill = Color.white.opacity(0.16)
-  static let strongStroke = Color.white.opacity(0.22)
+  static let separator = Color.white.opacity(0.07)
+  static let quietFill = Color.white.opacity(0.05)
+  static let controlFill = Color.white.opacity(0.07)
+  static let hoverFill = Color.white.opacity(0.06)
+  static let selectedFill = Color.white.opacity(0.12)
+  static let strongFill = Color.white.opacity(0.17)
+  static let strongStroke = Color.white.opacity(0.26)
   static let primaryText = Color.white.opacity(0.92)
-  static let supportingText = Color.white.opacity(0.72)
-  static let secondaryText = Color.white.opacity(0.56)
-  static let tertiaryText = Color.white.opacity(0.46)
-  static let controlRadius: CGFloat = 8
-  static let cardRadius: CGFloat = 12
-  static let pagePadding: CGFloat = 28
+  static let supportingText = Color.white.opacity(0.78)
+  static let secondaryText = Color.white.opacity(0.60)
+  static let tertiaryText = Color.white.opacity(0.50)
+  static let controlRadius: CGFloat = 7
+  static let cardRadius: CGFloat = 10
+  static let pagePadding: CGFloat = 20
+  static let sidebarWidth: CGFloat = 200
+  static let detailWidth: CGFloat = 300
   static let toolbarHeight: CGFloat = 52
   static let titleFont = BlitzType.largeTitle
-  static let valueFont = Font.system(size: 32, weight: .medium)
-
-  static func sectionLabel(_ title: String) -> some View {
-    Text(title).font(BlitzType.captionEmphasis).foregroundStyle(secondaryText).lineLimit(1)
-  }
 }
 
 enum BlitzButtonEmphasis {
-  case accent, emphasized, secondary, quiet
+  case accent, secondary, quiet
   /// Solid red, for the confirm button of a permanent removal.
   case destructive
 }
@@ -60,16 +54,16 @@ enum BlitzControlMetrics {
     switch size {
     case .mini: 24
     case .small: 28
-    case .large, .extraLarge: 40
-    default: 34
+    case .large, .extraLarge: 34
+    default: 30
     }
   }
 
   static func fontSize(_ size: ControlSize) -> CGFloat {
     switch size {
-    case .mini, .small: 11
+    case .mini, .small: 12
     case .large, .extraLarge: 13
-    default: 12
+    default: 13
     }
   }
 
@@ -95,13 +89,11 @@ struct BlitzButtonStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     let shape = RoundedRectangle(cornerRadius: BlitzUI.controlRadius, style: .continuous)
     let pressed = configuration.isPressed && isEnabled
-    let destructive =
-      configuration.role == .destructive && emphasis != .accent && emphasis != .destructive
     return configuration.label
       .font(
         .system(
           size: BlitzControlMetrics.fontSize(controlSize),
-          weight: emphasis == .quiet ? .medium : .semibold)
+          weight: .medium)
       )
       .lineLimit(1)
       .symbolRenderingMode(.monochrome)
@@ -109,23 +101,9 @@ struct BlitzButtonStyle: ButtonStyle {
       .padding(.vertical, 4)
       .frame(minHeight: BlitzControlMetrics.height(controlSize))
       .foregroundStyle(foreground(configuration.role))
-      .background(fill(destructive: destructive), in: shape)
-      .overlay {
-        shape.strokeBorder(border(destructive: destructive), lineWidth: 1).allowsHitTesting(false)
-      }
-      .overlay(alignment: .top) {
-        if emphasis != .quiet {
-          Rectangle().fill(Color.white.opacity(emphasis == .accent ? 0.45 : 0.10))
-            .frame(height: 1).padding(.horizontal, BlitzUI.controlRadius - 2).padding(.top, 1)
-            .allowsHitTesting(false)
-        }
-      }
-      .shadow(color: glow, radius: isHovered && isEnabled ? 10 : 6, y: 2)
-      .shadow(color: .black.opacity(emphasis == .quiet ? 0 : 0.35), radius: 1, y: 1)
-      .scaleEffect(pressed ? 0.97 : 1)
-      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-      .animation(.easeOut(duration: 0.15), value: isHovered)
-      .opacity(isEnabled ? (pressed ? 0.9 : 1) : 0.4)
+      .background(fill, in: shape)
+      .animation(.easeOut(duration: 0.12), value: isHovered)
+      .opacity(isEnabled ? (pressed ? 0.8 : 1) : 0.4)
       .contentShape(shape)
       .onHover { isHovered = $0 }
       .blitzPointingHand()
@@ -133,62 +111,23 @@ struct BlitzButtonStyle: ButtonStyle {
 
   private func foreground(_ role: ButtonRole?) -> Color {
     if emphasis == .destructive { return .white }
-    if role == .destructive, emphasis != .accent { return Color(red: 1.0, green: 0.45, blue: 0.45) }
+    if role == .destructive, emphasis != .accent { return BlitzUI.recordRed }
     switch emphasis {
-    case .accent, .emphasized: return .black.opacity(0.88)
+    case .accent: return Color(red: 0.024, green: 0.157, blue: 0.10)
     case .destructive: return .white
     case .secondary: return BlitzUI.primaryText
     case .quiet: return isHovered && isEnabled ? BlitzUI.primaryText : BlitzUI.secondaryText
     }
   }
 
-  private var glow: Color {
-    guard isEnabled else { return .clear }
-    switch emphasis {
-    case .accent: return BlitzUI.mint.opacity(isHovered ? 0.45 : 0.25)
-    default: return .clear
-    }
-  }
-
-  private func border(destructive: Bool) -> Color {
-    if emphasis == .quiet { return .clear }
-    if destructive { return BlitzUI.recordRed.opacity(0.35) }
-    switch emphasis {
-    case .accent, .destructive: return Color.white.opacity(0.18)
-    case .emphasized: return Color.white.opacity(0.3)
-    default: return Color.white.opacity(isHovered && isEnabled ? 0.16 : 0.10)
-    }
-  }
-
-  private func fill(destructive: Bool) -> AnyShapeStyle {
+  private var fill: Color {
     let hovered = isHovered && isEnabled
-    if destructive, emphasis != .quiet {
-      return AnyShapeStyle(BlitzUI.recordRed.opacity(hovered ? 0.24 : 0.15))
-    }
     switch emphasis {
-    case .accent:
-      let top = Color(red: 0.55, green: 1.0, blue: 0.82)
-      return AnyShapeStyle(
-        LinearGradient(
-          colors: hovered ? [top, BlitzUI.mint] : [top.opacity(0.95), BlitzUI.mint.opacity(0.92)],
-          startPoint: .top, endPoint: .bottom))
-    case .emphasized:
-      return AnyShapeStyle(hovered ? Color.white : BlitzUI.primaryText)
+    case .accent: return hovered ? BlitzUI.mint.opacity(0.88) : BlitzUI.mint
     case .destructive:
-      let top = Color(red: 1.0, green: 0.42, blue: 0.40)
-      return AnyShapeStyle(
-        LinearGradient(
-          colors: hovered
-            ? [top, BlitzUI.recordRed] : [top.opacity(0.92), BlitzUI.recordRed.opacity(0.88)],
-          startPoint: .top, endPoint: .bottom))
-    case .secondary:
-      return AnyShapeStyle(
-        LinearGradient(
-          colors: [
-            Color.white.opacity(hovered ? 0.16 : 0.11), Color.white.opacity(hovered ? 0.09 : 0.055),
-          ], startPoint: .top, endPoint: .bottom))
-    case .quiet:
-      return AnyShapeStyle(hovered ? BlitzUI.quietFill : Color.clear)
+      return Color(red: 0.80, green: 0.20, blue: 0.20).opacity(hovered ? 0.88 : 1)
+    case .secondary: return hovered ? BlitzUI.strongFill : BlitzUI.selectedFill
+    case .quiet: return hovered ? BlitzUI.hoverFill : .clear
     }
   }
 }
@@ -236,9 +175,9 @@ struct BlitzSelectionButtonStyle: ButtonStyle {
       .foregroundStyle(isSelected ? BlitzUI.primaryText : BlitzUI.secondaryText)
       .background(
         isSelected ? BlitzUI.selectedFill : isHovered ? BlitzUI.quietFill : .clear,
-        in: RoundedRectangle(cornerRadius: 6)
+        in: RoundedRectangle(cornerRadius: 5)
       )
-      .contentShape(RoundedRectangle(cornerRadius: 6))
+      .contentShape(RoundedRectangle(cornerRadius: 5))
       .opacity(isEnabled ? configuration.isPressed ? 0.76 : 1 : 0.4)
       .onHover { isHovered = $0 }
       .blitzPointingHand()
@@ -264,7 +203,7 @@ struct BlitzSegmentedPicker<Value: Hashable>: View {
           selection = value
         } label: {
           Text(label(value)).font(BlitzType.label).lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 30).padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, minHeight: 26).padding(.horizontal, 10)
             .contentShape(Rectangle())
         }.buttonStyle(BlitzSelectionButtonStyle(isSelected: value == selection))
           .accessibilityAddTraits(selection == value ? .isSelected : [])
@@ -325,40 +264,30 @@ struct BlitzSearchField: View {
           Image(systemName: "xmark.circle.fill").foregroundStyle(BlitzUI.tertiaryText)
         }.buttonStyle(.plain).accessibilityLabel("Clear search").help("Clear search")
       }
-    }.padding(.horizontal, 10).frame(height: 34)
+    }.padding(.horizontal, 10).frame(height: 30)
       .background(BlitzUI.controlFill, in: RoundedRectangle(cornerRadius: BlitzUI.controlRadius))
       .overlay {
         RoundedRectangle(cornerRadius: BlitzUI.controlRadius)
-          .strokeBorder(focused ? BlitzUI.mint.opacity(0.6) : BlitzUI.panelStroke, lineWidth: 1)
+          .strokeBorder(focused ? BlitzUI.strongStroke : .clear, lineWidth: 1)
           .allowsHitTesting(false)
       }
   }
 }
 
+/// The top of every page: its name, then the controls that act on the whole page.
 struct BlitzPageHeader<Actions: View>: View {
   let title: String
-  var detail: String? = nil
   @ViewBuilder let actions: () -> Actions
 
   var body: some View {
-    HStack(alignment: .center, spacing: 16) {
-      VStack(alignment: .leading, spacing: 3) {
-        Text(title).font(BlitzType.largeTitle).tracking(-0.4)
-          .foregroundStyle(BlitzUI.primaryText)
-        if let detail {
-          Text(detail).font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
-            .lineLimit(1)
-        }
-      }
-      Spacer(minLength: 16)
+    HStack(alignment: .center, spacing: 10) {
+      Text(title).font(BlitzType.title).foregroundStyle(BlitzUI.primaryText).fixedSize()
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 12)
       actions()
     }
-    .padding(.horizontal, BlitzUI.pagePadding)
-    .padding(.top, 20)
-    .padding(.bottom, 18)
-    .background {
-      Color.clear.contentShape(Rectangle()).blitzWindowDrag()
-    }
+    .padding(.horizontal, BlitzUI.pagePadding).frame(height: BlitzUI.toolbarHeight)
+    .background { Color.clear.contentShape(Rectangle()).blitzWindowDrag() }
   }
 }
 
@@ -376,30 +305,14 @@ enum BlitzStatusTone: Equatable {
   }
 }
 
-struct BlitzStatusDot: View {
-  let tone: BlitzStatusTone
-  var diameter: CGFloat = 6
-
-  var body: some View {
-    Circle().fill(tone.color).frame(width: diameter, height: diameter)
-      .accessibilityHidden(true)
-  }
-}
-
+/// A state worth noticing beside a name: colored words, no pill.
 struct BlitzStatusBadge: View {
   let title: String
   let tone: BlitzStatusTone
 
   var body: some View {
-    HStack(spacing: 6) {
-      BlitzStatusDot(tone: tone, diameter: 5)
-      Text(title).font(BlitzType.captionEmphasis).lineLimit(1)
-    }
-    .foregroundStyle(tone == .muted || tone == .working ? BlitzUI.secondaryText : tone.color)
-    .padding(.horizontal, 9)
-    .frame(height: 24)
-    .background(
-      (tone == .muted || tone == .working ? Color.white : tone.color).opacity(0.08), in: .capsule)
+    Text(title).font(BlitzType.body).lineLimit(1)
+      .foregroundStyle(tone == .warning || tone == .critical ? tone.color : BlitzUI.secondaryText)
   }
 }
 
@@ -431,6 +344,8 @@ struct BlitzActionMenu<Content: View>: View {
       .opacity(isEnabled ? 1 : 0.4)
       .onHover { hovered = $0 }
       .blitzPointingHand()
+      // The title lines up with the text and buttons above it.
+      .padding(.leading, title == nil ? 0 : -10)
       .anchorPreference(key: BlitzDropdownPreference.self, value: .bounds) { anchor in
         expanded
           ? BlitzDropdownPresentation(
@@ -540,24 +455,6 @@ struct BlitzRowButtonStyle: ButtonStyle {
   }
 }
 
-/// A whole card that opens something: faint hover wash and a small press scale.
-struct BlitzCardButtonStyle: ButtonStyle {
-  @State private var hovered = false
-
-  func makeBody(configuration: Configuration) -> some View {
-    configuration.label
-      .overlay {
-        RoundedRectangle(cornerRadius: BlitzUI.cardRadius)
-          .fill(Color.white.opacity(hovered ? 0.03 : 0)).allowsHitTesting(false)
-      }
-      .contentShape(RoundedRectangle(cornerRadius: BlitzUI.cardRadius))
-      .scaleEffect(configuration.isPressed ? 0.98 : 1)
-      .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
-      .onHover { hovered = $0 }
-      .blitzPointingHand()
-  }
-}
-
 struct BlitzChevron: View {
   var body: some View {
     Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
@@ -570,9 +467,12 @@ private struct BlitzRowModifier: ViewModifier {
 
   func body(content: Content) -> some View {
     content
-      .padding(.horizontal, 16).padding(.vertical, 10)
-      .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
-      .background(hovered ? BlitzUI.quietFill : .clear)
+      .padding(.horizontal, 12).padding(.vertical, 6)
+      .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+      .background(
+        hovered ? BlitzUI.hoverFill : .clear,
+        in: RoundedRectangle(cornerRadius: BlitzUI.controlRadius)
+      )
       .contentShape(Rectangle())
       .onHover { hovered = $0 }
   }
@@ -600,8 +500,6 @@ extension View {
   func blitzRow() -> some View { modifier(BlitzRowModifier()) }
 
   func blitzWindowDrag() -> some View { modifier(BlitzWindowDragModifier()) }
-
-  func blitzTable() -> some View { blitzSurface() }
 }
 
 struct BlitzSwitchStyle: ToggleStyle {
@@ -640,7 +538,7 @@ private struct BlitzToggleBody: View {
             maxWidth: kind == .switch ? .infinity : nil, alignment: .leading)
         }
         if kind == .switch { indicator }
-      }.frame(minWidth: 34, minHeight: 34).contentShape(Rectangle())
+      }.frame(minWidth: 34, minHeight: 34, alignment: .leading).contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .opacity(isEnabled ? 1 : 0.4)

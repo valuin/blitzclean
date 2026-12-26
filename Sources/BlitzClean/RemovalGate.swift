@@ -77,7 +77,7 @@ enum RemovalGate {
     if let expected = request.expected, expected != current { throw Refusal.changed }
     guard FileIdentity.read(parent)?.device == current.device else {
       throw Refusal.protectedLocation(
-        "Mounted volume · eject it in Finder")
+        "A drive. Eject it in Finder")
     }
     var volume = statfs()
     guard statfs(parent, &volume) == 0 else { throw Refusal.missing }
@@ -88,22 +88,22 @@ enum RemovalGate {
   static func protection(_ path: String) -> String? {
     let visible = StorageGuidance.visiblePath(path)
     if visible.split(separator: "/").contains(".git") {
-      return "Git history · kept; remove the whole project or run git gc"
+      return "Git history. Remove the whole project instead"
     }
     if fixedRoots.contains(visible) {
-      return "Top-level drive folder · open it to remove what is inside"
+      return "Open it to choose what to remove"
     }
     let home = NSHomeDirectory()
     if visible == home || (visible as NSString).deletingLastPathComponent == "/Users" {
-      return "Home folder · kept"
+      return "Your home folder stays"
     }
     let parent = (visible as NSString).deletingLastPathComponent
     let name = (visible as NSString).lastPathComponent
     if parent == home, homeFolders.contains(name) {
-      return "Standard folder · open it to remove what is inside"
+      return "Open it to choose what to remove"
     }
     if parent == home + "/Library", libraryFolders.contains(name) {
-      return "Standard folder · open it to remove what is inside"
+      return "Open it to choose what to remove"
     }
     return nil
   }

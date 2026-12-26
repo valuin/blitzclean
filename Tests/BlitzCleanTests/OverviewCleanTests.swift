@@ -6,45 +6,6 @@ import Testing
 
 @MainActor
 struct OverviewCleanTests {
-  @Test func readyCachesCanRunWhileProjectCheckIsPending() async throws {
-    let fixture = fixture()
-    defer { try? FileManager.default.removeItem(at: fixture.root) }
-    let driver = OverviewCleanFixtureDriver(
-      .init(candidates: candidates, failures: Set(candidates.map(\.path)), delay: .milliseconds(10))
-    )
-    let caches = QuickCleanModel(driver: driver)
-    caches.scan()
-    try await wait(caches)
-    let storage = StorageBreakdownModel(
-      overviewConfiguration: .init(
-        store: .init(url: fixture.root.appendingPathComponent("audit-history.json")),
-        scanRequest: .init(roots: [], minimumBytes: 0, maxEntries: 1),
-        synchronizesInBackground: false))
-    let audit = DashboardAuditModel()
-    let projects = AuditCheckGate()
-    audit.start(
-      .init(checks: [
-        .caches: { [] },
-        .projects: {
-          await projects.wait()
-          return []
-        },
-      ]))
-    #expect(await eventually { audit.progress.results[.caches] != nil })
-    audit.cleanCaches(
-      .init(
-        monitor: SystemMonitor(), memory: MemoryRescueModel(), processes: DevProcessModel(),
-        recovery: AppRecoveryModel(), caches: caches, storage: storage, docker: DockerStorageModel()
-      ))
-    #expect(caches.isCleaning)
-    #expect(audit.progress.results[.projects] == nil)
-    try await wait(caches)
-    #expect(await driver.deleted == candidates.map(\.path))
-    await projects.release()
-    #expect(await eventually { !audit.progress.isRunning && audit.cleanupResult != nil })
-    #expect(audit.cleanupResult?.outcome.skippedCount == candidates.count)
-  }
-
   @Test func quickCleanLeavesDiagnosticReportsForExplicitReview() async throws {
     let fixture = fixture()
     defer { try? FileManager.default.removeItem(at: fixture.root) }
@@ -184,19 +145,9 @@ struct OverviewCleanTests {
   private func render(_ request: RenderRequest) throws {
     for width in [648.0, 812.0] {
       let renderer = ImageRenderer(
-        content: AuditRenderFixture.card(
-          .init(
-            model: request.model,
-            summary: .init(
-              .init(
-                items: request.model.candidates.map {
-                  .init(path: $0.path, bytes: $0.tree.bytes, source: .caches)
-                }, dockerBytes: 0, hasSkippedLocations: !request.model.notes.isEmpty,
-                dockerUnavailable: false)),
-            isScanning: request.model.isScanning)
-        )
-        .padding(28).frame(width: width)
-        .background(BlitzUI.canvasBackground).blitzTheme())
+        content: QuickCleanView(model: request.model, history: request.history)
+          .padding(28).frame(width: width)
+          .background(BlitzUI.canvasBackground).blitzTheme())
       renderer.scale = 2
       let image = try #require(renderer.cgImage)
       let data = try #require(

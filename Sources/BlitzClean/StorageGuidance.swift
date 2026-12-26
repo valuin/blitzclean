@@ -81,39 +81,40 @@ struct StorageGuidance: Equatable, Sendable {
     let name = parts.last ?? ""
     let lower = path.lowercased()
     if parts.contains(".git") {
-      return .init(kind: .protected, reason: "Git history · keep with the project", cleanup: nil)
+      return .init(kind: .protected, reason: "Git history of a project", cleanup: nil)
     }
     if parts.contains("Backups.backupdb") || parts.contains(".timemachine")
       || parts.contains(where: {
         [".Trashes", ".Trash", ".Spotlight-V100", ".fseventsd"].contains($0)
       })
     {
-      return .init(kind: .protected, reason: "Managed by macOS · do not remove here", cleanup: nil)
+      return .init(kind: .protected, reason: "Managed by macOS", cleanup: nil)
     }
     if lower.contains("/coresimulator/")
       || lower.contains("com_apple_mobileasset_iossimulatorruntime")
     {
       return .init(
-        kind: .managed, reason: "Simulator data · use device cleanup", cleanup: .simulators)
+        kind: .managed, reason: "Simulator data. Delete it under Clean up, Simulators",
+        cleanup: .simulators)
     }
     if parts.contains(where: { $0.hasSuffix(".app") }) {
       return .init(
-        kind: .protected, reason: "Application bundle · uninstall from Inventory", cleanup: nil)
+        kind: .protected, reason: "An app. Uninstall it in Finder", cleanup: nil)
     }
     if StorageOwner.forPath(path) == .docker {
       return .init(
-        kind: .managed, reason: "Docker data · clean through Docker, keep databases",
+        kind: .managed, reason: "Docker data. Delete it under Clean up, Docker",
         cleanup: .docker)
     }
     if parts.contains(".codex") || lower.contains("/com.openai.codex/") {
-      return .init(kind: .managed, reason: "Codex history and app data · keep", cleanup: nil)
+      return .init(kind: .managed, reason: "Codex history and app data", cleanup: nil)
     }
     if StorageOwner.forPath(path) == .claude {
-      return .init(kind: .managed, reason: "Claude app or VM data · manage in Claude", cleanup: nil)
+      return .init(kind: .managed, reason: "Claude app data. Manage it in Claude", cleanup: nil)
     }
     if parts.contains("node_modules") || parts.contains(".next") || parts.contains(".trigger") {
       return .init(
-        kind: .rebuildable, reason: "Project cache · check rebuild and running processes",
+        kind: .rebuildable, reason: "Project cache, rebuilt when needed",
         cleanup: .projects)
     }
     if lower.contains("/library/caches/") || lower.hasSuffix("/library/caches")
@@ -121,14 +122,14 @@ struct StorageGuidance: Equatable, Sendable {
       || lower.contains("/xcode/deriveddata") || parts.contains(".cache")
     {
       return .init(
-        kind: .rebuildable, reason: "Cache · check age and activity before cleaning",
+        kind: .rebuildable, reason: "Cache, rebuilt when needed",
         cleanup: .caches)
     }
     if parts.contains(".ssh") || parts.contains(".gnupg") || name == ".env"
       || name.hasPrefix(".env.")
     {
       return .init(
-        kind: .protected, reason: "Credentials or project configuration · keep", cleanup: nil)
+        kind: .protected, reason: "Credentials or project settings", cleanup: nil)
     }
     if [
       "/library", "/library/application support", "/library/containers",
@@ -139,17 +140,17 @@ struct StorageGuidance: Equatable, Sendable {
       || lower.contains("/library/group containers/")
       || lower.contains("/library/mobile documents/")
     {
-      return .init(kind: .managed, reason: "App data · review in its owning app", cleanup: nil)
+      return .init(kind: .managed, reason: "App data. Manage it in the app", cleanup: nil)
     }
     if path.hasPrefix("/System/") || path.hasPrefix("/Library/") || path.hasPrefix("/private/") {
-      return .init(kind: .protected, reason: "System data · keep", cleanup: nil)
+      return .init(kind: .protected, reason: "System data", cleanup: nil)
     }
     if ["dmg", "pkg", "iso"].contains(URL(fileURLWithPath: path).pathExtension.lowercased()) {
       return .init(
-        kind: .review, reason: "Installer · Trash if installation is finished", cleanup: nil)
+        kind: .review, reason: "Installer, not needed after installing", cleanup: nil)
     }
     return .init(
-      kind: .review, reason: "Review first · may contain originals or project files", cleanup: nil)
+      kind: .review, reason: "May contain originals or project files", cleanup: nil)
   }
 
   static func read(_ item: StorageItem) -> Self {
@@ -158,10 +159,10 @@ struct StorageGuidance: Equatable, Sendable {
       switch item.cleanupAvailability {
       case .ready:
         return .init(
-          kind: .rebuildable, reason: "Rebuildable · checks passed; checked again before deletion",
+          kind: .rebuildable, reason: "Can be rebuilt",
           cleanup: focus)
       case .blocked(let reason):
-        return .init(kind: .rebuildable, reason: "Kept · " + reason, cleanup: focus)
+        return .init(kind: .rebuildable, reason: "Kept: " + reason, cleanup: focus)
       case nil: break
       }
     }
@@ -172,7 +173,7 @@ struct StorageGuidance: Equatable, Sendable {
     guard let owner = StorageOwner.forPath(path)?.rawValue,
       !reason.lowercased().hasPrefix(owner.lowercased())
     else { return reason }
-    return owner + " · " + reason
+    return owner + ": " + reason
   }
 
   var allowsDirectTrash: Bool { kind == .review || kind == .rebuildable }

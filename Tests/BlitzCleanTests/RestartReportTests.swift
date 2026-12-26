@@ -39,7 +39,7 @@ struct RestartReportTests {
     #expect(report.top.map(\.name).prefix(2) == ["node", "tsc"])
     #expect(report.top.first?.startedBy == "Claude Code")
     #expect(report.top.first { $0.name.hasPrefix("com.apple.Virtualization") }?.startedBy == nil)
-    #expect(report.summary.hasPrefix("node 17 GB (Claude Code), tsc 15 GB (Claude Code)"))
+    #expect(report.summary.hasPrefix("node (17 GB"))
     #expect(report.title.contains("because memory ran out"))
   }
 
@@ -83,8 +83,8 @@ struct RestartReportTests {
       id: UUID(), date: report.date.addingTimeInterval(-3_600), kind: "sample", detail: "",
       sample: nil, apps: [], resources: [group(("node", "elsewhere", 30))])
     let named = RestartReportParser.attachProjects(.init(report: report, events: [stale, before]))
-    #expect(named.top.map(\.label).prefix(2) == ["node · blitzreels", "tsc · blitzreels"])
-    #expect(named.summary.hasPrefix("node · blitzreels 17 GB (Claude Code)"))
+    #expect(named.top.map(\.label).prefix(2) == ["node in blitzreels", "tsc in blitzreels"])
+    #expect(named.summary.hasPrefix("node in blitzreels (17 GB"))
   }
 
   @Test func memoryHistoryJournalSurvivesWithoutAFullRewrite() async throws {

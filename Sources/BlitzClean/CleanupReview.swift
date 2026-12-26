@@ -728,8 +728,8 @@ final class CleanupOverviewModel: ObservableObject {
         files.removeAll { $0.path == file.path }
         deletionFailure = nil
         message =
-          win.measuredGain.map { "Deleted \(file.name) · \(ByteText.full($0)) measured gain" }
-          ?? "Deleted \(file.name) · disk measurement unavailable"
+          win.measuredGain.map { "Deleted \(file.name), \(ByteText.full($0)) freed" }
+          ?? "Deleted \(file.name)"
       } catch {
         if let deletionError = error as? ReviewDeleteError, case .missing = deletionError {
           deletionFailure = nil

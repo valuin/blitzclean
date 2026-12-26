@@ -2,50 +2,37 @@ import AppKit
 import SwiftUI
 
 enum CleanPage: String, CaseIterable, Identifiable {
-  case overview = "Overview"
-  case memory = "Memory"
-  case cpu = "CPU"
-  case storage = "Storage"
-  case recovery = "Revive apps"
+  case apps = "Apps"
   case projects = "Projects"
+  case storage = "Storage"
   case settings = "Settings"
   var id: Self { self }
   var symbol: String {
     switch self {
-    case .overview: "square.grid.2x2"
-    case .memory: "memorychip"
-    case .cpu: "cpu"
-    case .storage: "internaldrive"
-    case .recovery: "waveform.path.ecg"
+    case .apps: "square.grid.2x2"
     case .projects: "folder"
+    case .storage: "internaldrive"
     case .settings: "gearshape"
     }
   }
 
-  /// Filled glyph for the sidebar squircle.
-  var tileSymbol: String {
-    self == .recovery ? "waveform.path.ecg" : symbol + ".fill"
-  }
-
-  static let main: [Self] = [.overview, .memory, .cpu, .storage, .recovery, .projects]
+  static let main: [Self] = [.apps, .projects, .storage]
 
   static func destination(for window: String) -> Self? {
     switch window {
     case "workspace": .projects
     case "storage-breakdown": .storage
-    case "memory-rescue", "processes": .memory
-    case "app-recovery": .recovery
+    case "memory-rescue", "processes", "app-recovery": .apps
     default: nil
     }
   }
 
-  /// Pages removed in 1.0.12 open where their feature lives now.
+  /// Pages from earlier versions open where their feature lives now.
   static func restored(_ value: String?) -> Self {
     switch value {
-    case "AI workers", "Processes", "History": .memory
     case "Worktrees", "Developer storage": .storage
     case "Project folders": .settings
-    default: value.flatMap(Self.init(rawValue:)) ?? .overview
+    default: value.flatMap(Self.init(rawValue:)) ?? .apps
     }
   }
 }
@@ -54,6 +41,14 @@ enum CleanStoragePage: String, CaseIterable {
   case drive = "Drives"
   case browse = "Browse"
   case cleanup = "Cleanup"
+
+  var title: String {
+    switch self {
+    case .drive: "Usage"
+    case .browse: "Browse"
+    case .cleanup: "Clean up"
+    }
+  }
 
   static func restored(_ value: String?) -> Self {
     switch value {
@@ -84,6 +79,8 @@ final class CleanNavigation: ObservableObject {
   }
 
   @Published var driveDestination: DriveDestination?
+  /// The selected row on Apps; nil shows this Mac.
+  @Published var selectedApp: String?
 
   func openDrive(_ destination: DriveDestination) {
     driveDestination = destination
@@ -124,7 +121,6 @@ struct DashboardServices {
 }
 
 struct BlitzDashboardView: View {
-  @StateObject private var audit = DashboardAuditModel()
   @ObservedObject var monitor: SystemMonitor
   @ObservedObject var memory: MemoryRescueModel
   @ObservedObject var cleanup: QuickCleanModel
@@ -141,31 +137,15 @@ struct BlitzDashboardView: View {
         navigation: navigation, recovery: services.recovery, memory: memory,
         permissions: services.permissions, monitor: monitor, processes: processes)
       Rectangle().fill(BlitzUI.separator).frame(width: 1)
-      VStack(spacing: 0) {
-        if navigation.page != .recovery {
-          BlitzPageHeader(title: navigation.page.rawValue) {
-            if navigation.page == .overview {
-              Button("Review storage cleanup", systemImage: "internaldrive") {
-                storage.cleanupFocus = nil
-                navigation.storagePage = .cleanup
-                navigation.page = .storage
-              }.blitzButton(.secondary)
-            }
-          }
-          Rectangle().fill(BlitzUI.separator).frame(height: 1)
-        }
-        pageContent
-          .id(navigation.page)
-          .transition(.opacity.combined(with: .offset(y: 6)))
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(.easeOut(duration: 0.16), value: navigation.page)
+      pageContent
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(BlitzUI.canvasBackground)
     }
     .ignoresSafeArea(.container, edges: .top)
     .toolbar(removing: .sidebarToggle)
     .navigationTitle(AppBrand.name)
     .blitzTheme()
-    .frame(minWidth: 920, minHeight: 640)
+    .frame(minWidth: 980, minHeight: 640)
     .blitzDropdownHost()
     .task {
       monitor.refresh()
@@ -182,30 +162,25 @@ struct BlitzDashboardView: View {
 
   @ViewBuilder private var pageContent: some View {
     switch navigation.page {
-    case .overview:
-      BlitzOverviewView(
-        monitor: monitor, memory: memory, repeats: storage.repeats, processes: processes,
-        recovery: services.recovery, navigation: navigation, cleanup: cleanup,
-        history: storage.overview, storage: storage, docker: services.docker, audit: audit,
-        drive: storage.drive, restarts: services.restarts)
-    case .memory: MemoryControlView(monitor: monitor, model: memory, processes: processes)
-    case .cpu: CPUControlView(monitor: monitor, processes: processes, memory: memory)
-    case .storage:
-      BlitzStorageView(
-        monitor: monitor, cleanup: cleanup, storage: storage, navigation: navigation,
-        docker: services.docker, folders: services.folders,
-        worktrees: .init(model: developerBrowser, processes: processes, workspaces: workspaces))
-    case .recovery:
-      AppRecoveryView(memory: memory, model: services.recovery)
+    case .apps:
+      AppsPage(
+        models: .init(
+          monitor: monitor, memory: memory, processes: processes, recovery: services.recovery,
+          storage: storage, restarts: services.restarts),
+        navigation: navigation)
     case .projects:
       WorkspaceProjectsView(processes: processes, controller: workspaces, monitor: monitor)
+    case .storage:
+      StoragePage(
+        cleanup: cleanup, storage: storage, navigation: navigation,
+        docker: services.docker, folders: services.folders, monitor: monitor,
+        worktrees: .init(model: developerBrowser, processes: processes, workspaces: workspaces))
     case .settings:
       BlitzSettingsView(
         memory: memory, launchAtLogin: services.launchAtLogin, storage: storage,
         recovery: services.recovery, permissions: services.permissions, updates: services.updates)
     }
   }
-
 }
 
 private struct BlitzSidebar: View {
@@ -217,13 +192,11 @@ private struct BlitzSidebar: View {
   @ObservedObject var processes: DevProcessModel
   @AppStorage(PermissionSkips.key) private var skippedPermissions = ""
 
-  private var insights: [CleanPage: SidebarInsight] {
-    SidebarInsights.make(
+  private var values: [CleanPage: SidebarValue] {
+    SidebarValue.all(
       .init(
-        snapshot: monitor.snapshot, memoryTone: memory.pressure.tone,
-        leads: SidebarInsights.latestLeads(monitor.resourceSamples), pressure: processes.pressure,
-        recoveryCount: recovery.attentionCount, projectProcesses: processes.processes,
-        leftoverCount: processes.leftovers.count))
+        snapshot: monitor.snapshot, frozenApps: recovery.attentionCount,
+        agents: processes.threads.count, missingPermissions: missingPermissions))
   }
 
   private var missingPermissions: Int {
@@ -234,90 +207,50 @@ private struct BlitzSidebar: View {
     ).missingCount
   }
 
-  private var selection: CleanPage { navigation.page }
-
-  /// How full the page's resource is, for the meter under its caption.
-  private func share(_ page: CleanPage) -> Double? {
-    let snapshot = monitor.snapshot
-    switch page {
-    case .memory: return snapshot.ramTotal > 0 ? snapshot.ramUsedRatio : nil
-    case .cpu: return snapshot.cpuUsage
-    case .storage: return snapshot.diskTotal > 0 ? snapshot.diskUsedRatio : nil
-    default: return nil
-    }
-  }
-
   var body: some View {
     VStack(alignment: .leading, spacing: 2) {
       Color.clear.frame(height: BlitzUI.toolbarHeight).contentShape(Rectangle())
         .blitzWindowDrag()
-      let insights = insights
+      let values = values
       ForEach(Array(CleanPage.main.enumerated()), id: \.element) { index, page in
-        item(page, shortcut: index + 1, insight: insights[page])
+        item(page, value: values[page])
+          .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
       }
       Spacer(minLength: 16)
-      item(.settings, shortcut: nil, insight: nil)
+      item(.settings, value: values[.settings])
+        .keyboardShortcut(",", modifiers: .command)
     }
-    .padding(.horizontal, 12)
-    .padding(.bottom, 14)
-    .frame(width: 212)
+    .padding(.horizontal, 8)
+    .padding(.bottom, 8)
+    .frame(width: BlitzUI.sidebarWidth)
     .frame(maxHeight: .infinity, alignment: .top)
-    .background(BlitzUI.panelBackground)
+    .background(BlitzUI.sidebarBackground)
     .accessibilityElement(children: .contain)
-    .accessibilityLabel("App navigation")
+    .accessibilityLabel("Pages")
   }
 
-  @ViewBuilder private func item(
-    _ page: CleanPage, shortcut: Int?, insight: SidebarInsight?
-  ) -> some View {
-    let selected = selection == page
-    let button = Button {
-      if page == .storage { navigation.storagePage = .drive }
+  private func item(_ page: CleanPage, value: SidebarValue?) -> some View {
+    let selected = navigation.page == page
+    return Button {
       navigation.page = page
     } label: {
-      HStack(spacing: 10) {
-        Image(systemName: selected ? page.tileSymbol : page.symbol)
-          .font(.system(size: 14, weight: .regular)).frame(width: 20)
+      HStack(spacing: 8) {
+        Image(systemName: page.symbol).font(.system(size: 14)).frame(width: 20)
           .foregroundStyle(selected ? BlitzUI.primaryText : BlitzUI.secondaryText)
-        VStack(alignment: .leading, spacing: 1) {
-          Text(page.rawValue).font(BlitzType.callout).lineLimit(1)
-          if let insight {
-            Text(insight.text).font(BlitzType.caption).monospacedDigit().lineLimit(1)
-              .foregroundStyle(BlitzUI.tertiaryText)
-              .contentTransition(.numericText())
-            if let share = share(page) {
-              BlitzMeter(fraction: share, tone: insight.tone, height: 3)
-                .padding(.top, 3)
-                .opacity(selected ? 1 : 0.75)
-            }
-          }
-        }
+        Text(page.rawValue).font(BlitzType.callout).foregroundStyle(BlitzUI.primaryText)
         Spacer(minLength: 4)
-        if insight?.needsAttention == true {
-          Circle().fill(insight?.tone.color ?? BlitzUI.warning).frame(width: 6, height: 6)
-            .accessibilityHidden(true)
+        if let value {
+          Text(value.text).font(BlitzType.body).monospacedDigit()
+            .foregroundStyle(
+              value.tone == .warning || value.tone == .critical
+                ? value.tone.color : BlitzUI.secondaryText)
         }
-        if page == .settings, missingPermissions > 0 {
-          BlitzCountBadge(
-            count: missingPermissions, label: "\(missingPermissions) permissions to allow")
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, insight == nil ? 0 : 3)
+      }
+      .lineLimit(1).padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 32)
+      .contentShape(Rectangle())
     }
-    .blitzButton(selected ? .secondary : .quiet)
-    .accessibilityValue(insight?.text ?? "")
+    .buttonStyle(BlitzSelectionButtonStyle(isSelected: selected))
+    .accessibilityValue(value?.text ?? "")
     .accessibilityAddTraits(selected ? .isSelected : [])
-    if let shortcut {
-      button.keyboardShortcut(KeyEquivalent(Character("\(shortcut)")), modifiers: .command)
-        .help("\(page.rawValue) · ⌘\(shortcut)")
-    } else {
-      button.help(page.rawValue)
-    }
-  }
-}
-
-struct AppMemoryIcon: View {
-  let app: MemoryApp
-  var body: some View {
-    ApplicationIcon(source: .file(app.bundleURL.path), size: 28, fallback: "app")
   }
 }

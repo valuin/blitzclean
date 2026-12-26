@@ -38,7 +38,7 @@ enum CPUProcessRanking {
         let appPath = String(executable[..<appRange.lowerBound])
         let appName = PathName.last(appPath)
         let executableName = PathName.last(executable)
-        name = executableName == appName ? appName : "\(appName) · \(executableName)"
+        name = executableName == appName ? appName : "\(appName): \(executableName)"
       } else {
         name = PathName.last(executable)
       }

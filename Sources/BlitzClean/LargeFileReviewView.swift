@@ -67,7 +67,7 @@ struct LargeFileReviewView: View {
           scanProgress
           if let status = result ?? media.status ?? model.scanStatus {
             Text(status).font(.system(size: 12)).textSelection(.enabled)
-              .frame(maxWidth: .infinity, alignment: .leading).blitzCard(padding: 16)
+              .frame(maxWidth: .infinity, alignment: .leading)
           }
           HStack {
             Text("\(visibleFiles.count.formatted()) files").font(BlitzType.section)
@@ -98,21 +98,21 @@ struct LargeFileReviewView: View {
             ForEach(visibleFiles.prefix(visibleCount)) { file in
               fileRow((file: file, isDuplicate: listing.duplicatePaths.contains(file.path)))
             }
-          }.blitzTable()
+          }
           if visibleFiles.count > visibleCount {
             Button("Show more files") { visibleCount += 200 }.blitzButton(.quiet)
           }
           if !media.exports.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-              Text("Recent exports · \(media.exports.count)")
+              Text("Recent exports")
                 .font(.system(size: 13, weight: .semibold)).padding(.bottom, 6)
               ForEach(media.exports.prefix(10)) { export in
                 HStack {
                   VStack(alignment: .leading, spacing: 4) {
                     Text(PathName.last(export.output)).font(
                       .system(size: 12))
-                    Text("\(export.kind) · \(ByteText.full(UInt64(export.outputBytes)))")
-                      .font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("\(export.kind), \(ByteText.full(UInt64(export.outputBytes)))")
+                      .font(BlitzType.caption).foregroundStyle(.secondary)
                   }
                   Spacer()
                   Button("Reveal") { media.reveal(export) }.controlSize(.small)
@@ -148,7 +148,7 @@ struct LargeFileReviewView: View {
             .blitzButton(.secondary).disabled(busy || selectedFiles.isEmpty)
         }
       }.padding(.horizontal, BlitzUI.pagePadding).padding(.vertical, 12)
-        .background(BlitzUI.panelBackground)
+        .background(BlitzUI.canvasBackground)
     }
     .task { model.refreshIfNeeded() }
     .onChange(of: model.reviewRoots) {
@@ -169,7 +169,7 @@ struct LargeFileReviewView: View {
         BlitzConfirmation(
           title: "Move \(pendingTrash.count) files to Trash?",
           message:
-            "Files remain recoverable in Finder's Trash. Space is reclaimed only after emptying Trash.",
+            "You can restore them from the Trash. Empty it to free the space.",
           confirmTitle: "Move to Trash",
           onConfirm: {
             let files = pendingTrash
@@ -186,7 +186,7 @@ struct LargeFileReviewView: View {
         if model.isScanning { ProgressView().controlSize(.small) }
         VStack(alignment: .leading, spacing: 3) {
           Text(
-            "\(progress.visited.formatted()) files checked · \(progress.complete ? "scan finished" : model.isScanning ? "scanning" : "scan stopped")"
+            "\(progress.visited.formatted()) files checked, \(progress.complete ? "scan finished" : model.isScanning ? "scanning" : "scan stopped")"
           )
           .font(BlitzType.caption).monospacedDigit()
           if model.isScanning {
@@ -205,7 +205,7 @@ struct LargeFileReviewView: View {
               .font(BlitzType.caption).foregroundStyle(BlitzUI.warning)
             Spacer()
           }
-          Text(progress.unreadablePaths.prefix(3).joined(separator: " · "))
+          Text(progress.unreadablePaths.prefix(3).joined(separator: "\n"))
             .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
             .lineLimit(2).textSelection(.enabled)
         }
@@ -242,7 +242,7 @@ struct LargeFileReviewView: View {
 
   private var filterSummary: String {
     let size = minimumMiB == 0 ? "Any size" : "\(minimumMiB) MB+"
-    return "\(model.mediaFilter.kind.rawValue) · \(size) · \(model.mediaFilter.sort.rawValue)"
+    return "\(model.mediaFilter.kind.rawValue), \(size), \(model.mediaFilter.sort.rawValue)"
   }
 
   private var fileFilterPanel: some View {
@@ -262,7 +262,7 @@ struct LargeFileReviewView: View {
       kindAndSizeFilters
       dateAndSortFilters
       formatFilter
-    }.blitzCard(padding: 16)
+    }
   }
 
   private var kindAndSizeFilters: some View {
@@ -360,17 +360,17 @@ struct LargeFileReviewView: View {
         .disabled(busy || !ReviewFileDeletion.canTrashPath(file.path))
         .help(
           ReviewFileDeletion.canTrashPath(file.path)
-            ? "Select file" : "System or app file · view only")
+            ? "Select file" : "System or app file, view only")
         ApplicationIcon(source: .storage(file.path), size: 30, fallback: "doc")
         VStack(alignment: .leading, spacing: 4) {
           Text(file.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(
             .middle)
-          Text(file.path).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+          Text(file.path).font(BlitzType.caption).foregroundStyle(.secondary).lineLimit(1)
             .truncationMode(.middle)
           Text(guidance.caption(file.path))
             .font(BlitzType.caption).foregroundStyle(BlitzUI.supportingText).lineLimit(2)
           if input.isDuplicate {
-            Text("Exact duplicate").font(.system(size: 10)).foregroundStyle(BlitzUI.lavender)
+            Text("Exact duplicate").font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
           }
         }
         Spacer(minLength: 8)

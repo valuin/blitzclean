@@ -81,7 +81,7 @@ struct StorageBreakdownScanner: Sendable {
       id: category.id, name: "Project caches",
       detail: discovery.complete
         ? "Rebuild and activity checks for this location"
-        : "Partial scan · choose a project folder to check the rest",
+        : "Partial scan. Choose a project folder to check the rest",
       systemImage: category.systemImage, safety: category.safety, bytes: category.bytes,
       items: category.items)
     input.request.onUpdate(.category(checked))

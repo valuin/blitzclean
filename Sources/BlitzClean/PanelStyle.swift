@@ -19,25 +19,6 @@ extension BlitzStatusTone {
   }
 }
 
-struct CapacityBar: View {
-  let usedRatio: Double
-  let tone: BlitzStatusTone
-
-  var body: some View {
-    GeometryReader { geometry in
-      ZStack(alignment: .leading) {
-        Capsule()
-          .fill(.fill.secondary)
-        Capsule()
-          .fill(tone.color)
-          .frame(width: max(6, geometry.size.width * min(1, max(0, usedRatio))))
-      }
-    }
-    .frame(height: 6)
-    .animation(.easeOut(duration: 0.25), value: usedRatio)
-  }
-}
-
 enum PercentText {
   static func make(_ ratio: Double) -> String {
     (ratio * 100).formatted(.number.precision(.fractionLength(0))) + "%"

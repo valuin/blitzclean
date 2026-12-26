@@ -425,7 +425,7 @@ final class DevProcessModel: ObservableObject {
         } else {
           switch signal {
           case .pause:
-            "\(name) paused · CPU stopped, \(ByteText.full(consumer.memoryBytes)) still held."
+            "\(name) paused. It uses no CPU but keeps \(ByteText.full(consumer.memoryBytes)) of memory."
           case .resume: "\(name) resumed."
           case .quit, .forceQuit:
             "\(name) stopped. " + MeasuredResult.memory(.init(before: before, after: after))
@@ -528,16 +528,16 @@ final class DevProcessModel: ObservableObject {
         switch (signal, outcome) {
         case (_, nil): "\(label) already exited or changed. The list is refreshed."
         case (.pause, "paused"):
-          "\(label) paused · CPU stopped, \(ByteText.full(thread.memoryBytes)) RAM still held. Resume when you want it back."
+          "\(label) paused. It uses no CPU but keeps \(ByteText.full(thread.memoryBytes)) of memory."
         case (.pause, "pause-pending"):
           "Pause requested for \(label). Some local processes have not stopped yet."
         case (.resume, "resumed"): "\(label) resumed"
         case (.resume, "resume-pending"):
           "Resume requested for \(label). Checking the local processes."
         case (.forceQuit, "quit"):
-          "\(label) force quit · it was using \(ByteText.full(thread.memoryBytes))"
+          "\(label) force quit. It was using \(ByteText.full(thread.memoryBytes))"
         case (.quit, "quit"):
-          "\(label) quit · it was using \(ByteText.full(thread.memoryBytes))"
+          "\(label) quit. It was using \(ByteText.full(thread.memoryBytes))"
         case (.quit, "still-running"), (.forceQuit, "still-running"):
           "\(label) is still running. Use Force Quit to end it now."
         default: nil
@@ -627,14 +627,14 @@ final class DevProcessModel: ObservableObject {
       }
       if outcome.running > 0 { return "\(title) is still running. Use Force Quit to end it now." }
       let memory = outcome.requested.first?.process.memoryBytes.map {
-        " · it was using \(ByteText.full($0))"
+        ". It was using \(ByteText.full($0))"
       }
       return "\(title) \(force ? "force quit" : "quit")\(memory ?? "")"
     }
     var parts = ["Quit \(ended) of \(outcome.requested.count) leftover processes"]
     if outcome.running > 0 { parts.append("\(outcome.running) still running") }
     if skipped > 0 { parts.append("\(skipped) exited, changed, or protected") }
-    return parts.joined(separator: " · ")
+    return parts.joined(separator: ", ")
   }
 
   func stopRequest(_ process: DevProcess) -> DevStopRequest {
@@ -660,7 +660,7 @@ final class DevProcessModel: ObservableObject {
         candidates.map { DevProcessStopper.stop($0) }
       }.value
       guard let self else { return }
-      statusMessage = messages.joined(separator: " · ")
+      statusMessage = messages.joined(separator: " ")
       try? await Task.sleep(for: .milliseconds(800))
       stoppingIDs.subtract(candidates.map { $0.process.processID })
       refresh()

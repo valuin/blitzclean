@@ -507,7 +507,7 @@ final class RepeatCleanupModel: ObservableObject {
       }
       let kept = targets.count - removed
       message =
-        "Removed \(removed) of \(targets.count) · \(ByteText.full(freed)) freed"
+        "Removed \(removed) of \(targets.count), \(ByteText.full(freed)) freed"
         + (kept > 0 ? ". \(kept) kept; see the rows for why." : "")
       check(force: true)
     }

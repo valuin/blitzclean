@@ -12,10 +12,10 @@ struct CleanupResult: Equatable, Sendable {
   var message: String {
     if failureCount == 0 {
       return
-        "Deleted \(cleanedPaths.count) item(s) · \(ByteText.full(recoveredBytes)) estimated size; check disk free for actual gain"
+        "Deleted \(cleanedPaths.count) item(s), about \(ByteText.full(recoveredBytes))"
     }
 
-    return "Deleted \(cleanedPaths.count) item(s) · \(failureCount) failed"
+    return "Deleted \(cleanedPaths.count) item(s), \(failureCount) failed"
   }
 }
 

@@ -254,7 +254,7 @@ final class DriveBreakdownModel: ObservableObject {
     if !outcome.removed.isEmpty {
       history.record(
         CleanupWin(
-          id: UUID().uuidString, date: .now, title: "Deleted · \(unit.title)",
+          id: UUID().uuidString, date: .now, title: "Deleted \(unit.title)",
           paths: outcome.removed, before: before, after: CleanupVolume.read(catalog.home),
           bytes: freed))
     }

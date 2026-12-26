@@ -6,13 +6,12 @@ struct LargeFilesView: View {
   @ObservedObject var history: CleanupOverviewModel
   let onSearchDrives: () -> Void
   @State private var showsAll = false
-  private static let limit = 8
+  private static let limit = 40
 
   var body: some View {
     let items = model.visibleItems
     BlitzStorageSection(
-      title: "Large personal files", symbol: "film.stack", detail: detail,
-      trailing: model.items.isEmpty ? nil : ByteText.full(model.totalBytes), showsContent: true
+      title: "Large files", detail: detail, showsContent: true
     ) {
       VStack(alignment: .leading, spacing: 12) {
         HStack(spacing: 12) {
@@ -25,7 +24,7 @@ struct LargeFilesView: View {
           if model.isScanning { ProgressView().controlSize(.small) }
           Button("Search every drive", action: onSearchDrives).blitzButton(.quiet)
             .controlSize(.small).fixedSize()
-            .help("Rank the largest files across all drives in Storage → Browse")
+            .help("List the largest files on all drives")
         }
         if let message = model.message {
           HStack(spacing: 8) {
@@ -35,23 +34,17 @@ struct LargeFilesView: View {
             }
           }
         }
-        Text(
-          "Files over 50 MB and folders over 300 MB in Downloads, Desktop, Documents, Movies, Pictures and Music. Git projects and apps are left out."
-        ).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-          .fixedSize(horizontal: false, vertical: true)
-      }.padding(16)
+      }.padding(.horizontal, 12).padding(.bottom, 12)
       if !items.isEmpty {
-        BlitzRowDivider(leading: 0)
         let visible = showsAll ? items : Array(items.prefix(Self.limit))
         LazyVStack(spacing: 0) {
           ForEach(visible) { item in
             row(item)
-            if item.id != visible.last?.id { BlitzRowDivider(leading: 56) }
           }
         }
         if items.count > Self.limit {
           BlitzShowAllButton(total: items.count, noun: "items", isExpanded: $showsAll)
-            .padding(.horizontal, 16).padding(.bottom, 12)
+            .padding(.horizontal, 12).padding(.bottom, 12)
         }
       }
     }
@@ -59,23 +52,25 @@ struct LargeFilesView: View {
   }
 
   private var detail: String {
-    if model.scannedAt == nil { return "Measuring your folders…" }
-    let partial = model.limited ? " · some folders not fully read" : ""
-    if model.items.isEmpty { return "Nothing large in your folders\(partial)" }
-    return "\(model.items.count) videos, images, archives and folders\(partial)"
+    if model.scannedAt == nil { return "Measuring your folders" }
+    let partial = model.limited ? " Some folders could not be fully read." : ""
+    if model.items.isEmpty { return "No large files in your own folders.\(partial)" }
+    return
+      "Files over 50 MB and folders over 300 MB in your own folders. Git projects and apps are left out.\(partial)"
   }
 
   private func row(_ item: LargeFileItem) -> some View {
     HStack(spacing: 12) {
       ApplicationIcon(
-        source: .file(item.path), size: 28, fallback: item.kind == .folders ? "folder" : "doc")
+        source: .file(item.path), size: 24, fallback: item.kind == .folders ? "folder" : "doc")
       VStack(alignment: .leading, spacing: 2) {
-        Text(item.name).font(BlitzType.rowTitle).lineLimit(1).truncationMode(.middle)
+        Text(item.name).font(BlitzType.callout).lineLimit(1).truncationMode(.middle)
         Text(caption(item)).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
           .lineLimit(1).truncationMode(.middle)
       }
       Spacer(minLength: 12)
-      BlitzTrailingValue(value: ByteText.full(item.bytes), detail: nil)
+      Text(ByteText.full(item.bytes)).font(BlitzType.callout).monospacedDigit()
+        .foregroundStyle(BlitzUI.secondaryText)
       Group {
         if model.moving.contains(item.path) {
           ProgressView().controlSize(.small)
@@ -105,7 +100,7 @@ struct LargeFilesView: View {
           item.kind.rawValue.dropLast())
     let date =
       item.modifiedAt == .distantPast
-      ? "" : " · changed \(item.modifiedAt.formatted(.dateTime.month(.abbreviated).day().year()))"
-    return "\(kind) · \(location)\(date)"
+      ? "" : ", changed \(item.modifiedAt.formatted(.dateTime.month(.abbreviated).day().year()))"
+    return "\(kind) in \(location)\(date)"
   }
 }

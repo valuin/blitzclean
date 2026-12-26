@@ -37,7 +37,7 @@ struct ResourceConsumerTests {
     let chrome = consumers.first { $0.name == "Google Chrome" }
     #expect(chrome?.kind == .app)
     #expect(chrome?.memoryBytes == 1_000 * 1_048_576)
-    let node = consumers.first { $0.name == "node · fmx_ws" }
+    let node = consumers.first { $0.name == "node in fmx_ws" }
     #expect(node?.kind == .workload)
     #expect(node?.processIDs == [20, 21])
     #expect(node?.isPaused == true)

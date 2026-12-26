@@ -6,14 +6,12 @@ struct OldFilesView: View {
   @ObservedObject var model: OldFilesModel
   @ObservedObject var history: CleanupOverviewModel
   @State private var showsAll = false
-  private static let limit = 8
+  private static let limit = 40
 
   var body: some View {
     let items = model.visibleItems
     BlitzStorageSection(
-      title: "Old downloads and screenshots", symbol: "clock.arrow.circlepath",
-      detail: detail(items), trailing: items.isEmpty ? nil : ByteText.full(model.totalBytes),
-      showsContent: true
+      title: "Old downloads and screenshots", detail: detail(items), showsContent: true
     ) {
       VStack(alignment: .leading, spacing: 12) {
         HStack(spacing: 12) {
@@ -25,38 +23,33 @@ struct OldFilesView: View {
           ).frame(width: 260).disabled(model.isTrashing)
           Spacer(minLength: 8)
           if model.isScanning || model.isTrashing { ProgressView().controlSize(.small) }
-          Button(actionTitle(items)) { model.trashAll(history: history) }
-            .blitzButton(.accent)
-            .disabled(items.isEmpty || model.isScanning || model.isTrashing)
-            .help("Recheck each item, then move it to the Trash. You can undo right after.")
+          if !items.isEmpty {
+            Button("Move \(items.count.formatted()) to Trash") { model.trashAll(history: history) }
+              .blitzButton(.accent).disabled(model.isScanning || model.isTrashing)
+              .help("Recheck each item, then move it to the Trash. You can undo right after.")
+          }
         }
         status
-        Text(
-          "Folders count only when nothing inside changed. Apps and items in use are skipped. Space is freed when you empty the Trash."
-        ).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-      }.padding(16)
+      }.padding(.horizontal, 12).padding(.bottom, 12)
       if !items.isEmpty {
-        BlitzRowDivider(leading: 0)
         let visible = showsAll ? items : Array(items.prefix(Self.limit))
         LazyVStack(spacing: 0) {
           ForEach(visible) { item in
             row(item)
-            if item.id != visible.last?.id { BlitzRowDivider(leading: 56) }
           }
         }
         if items.count > Self.limit {
           BlitzShowAllButton(total: items.count, noun: "items", isExpanded: $showsAll)
-            .padding(.horizontal, 16).padding(.bottom, 12)
+            .padding(.horizontal, 12).padding(.bottom, 12)
         }
       }
       if model.keptCount > 0 {
-        BlitzRowDivider(leading: 0)
         HStack {
           Text("\(model.keptCount) kept \(model.keptCount == 1 ? "item is" : "items are") hidden")
           Spacer()
           Button("Show again") { model.showKeptAgain() }.blitzButton(.quiet).controlSize(.small)
         }.font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-          .padding(.horizontal, 16).padding(.vertical, 8)
+          .padding(.horizontal, 12).padding(.vertical, 8)
       }
     }
     .task { model.scanIfNeeded() }
@@ -88,37 +81,34 @@ struct OldFilesView: View {
   }
 
   private func detail(_ items: [OldFileItem]) -> String {
-    if model.scannedAt == nil { return "Checking Downloads and screenshots…" }
+    if model.scannedAt == nil { return "Checking Downloads and screenshots" }
     let unmeasured =
-      model.unmeasured > 0 ? " · \(model.unmeasured) large folders not checked" : ""
-    if items.isEmpty { return "Nothing older than \(model.age.title)\(unmeasured)" }
+      model.unmeasured > 0 ? " \(model.unmeasured) large folders were not checked." : ""
+    if items.isEmpty { return "Nothing older than \(model.age.title).\(unmeasured)" }
     return
-      "\(items.count.formatted()) \(items.count == 1 ? "item" : "items") unused for \(model.age.title)\(unmeasured)"
-  }
-
-  private func actionTitle(_ items: [OldFileItem]) -> String {
-    items.isEmpty ? "Move to Trash" : "Move \(items.count.formatted()) to Trash"
+      "\(ByteText.full(model.totalBytes)) not opened or changed in \(model.age.title). Apps and files in use are left out.\(unmeasured)"
   }
 
   private func summary(_ result: OldFilesResult) -> String {
     let skipped = result.failures.isEmpty ? "" : " Skipped \(result.failures.count)."
     guard result.movedCount > 0 else { return "Nothing was moved.\(skipped)" }
     return
-      "Moved \(result.movedCount) \(result.movedCount == 1 ? "item" : "items") · \(ByteText.full(result.movedBytes)) to the Trash.\(skipped)"
+      "Moved \(result.movedCount) \(result.movedCount == 1 ? "item" : "items") to the Trash. Empty it to free \(ByteText.full(result.movedBytes)).\(skipped)"
   }
 
   private func row(_ item: OldFileItem) -> some View {
     HStack(spacing: 12) {
       ApplicationIcon(
-        source: .file(item.path), size: 28, fallback: item.isFolder ? "folder" : "doc")
+        source: .file(item.path), size: 24, fallback: item.isFolder ? "folder" : "doc")
       VStack(alignment: .leading, spacing: 2) {
-        Text(item.name).font(BlitzType.rowTitle).lineLimit(1).truncationMode(.middle)
+        Text(item.name).font(BlitzType.callout).lineLimit(1).truncationMode(.middle)
         Text(
-          "\(item.source.rawValue) · last used \(item.lastUsedAt.formatted(.dateTime.month(.abbreviated).day().year()))"
+          "In \(item.source.rawValue), last used \(item.lastUsedAt.formatted(.dateTime.month(.abbreviated).day().year()))"
         ).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText).lineLimit(1)
       }
       Spacer(minLength: 12)
-      BlitzTrailingValue(value: ByteText.full(item.bytes), detail: nil)
+      Text(ByteText.full(item.bytes)).font(BlitzType.callout).monospacedDigit()
+        .foregroundStyle(BlitzUI.secondaryText)
       Button("Keep") { model.keep(item) }.blitzButton(.quiet).controlSize(.small)
         .disabled(model.isTrashing)
         .help("Leave this item out of the cleanup")

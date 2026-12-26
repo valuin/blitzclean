@@ -122,7 +122,7 @@ final class EmergencyControls: NSObject, NSApplicationDelegate, NSTableViewDataS
   }
 
   private func buildPanel() {
-    panel.title = "BlitzClean · Emergency controls"
+    panel.title = "Emergency controls"
     panel.identifier = NSUserInterfaceItemIdentifier("blitzclean-emergency")
     panel.level = .floating
     panel.hidesOnDeactivate = false
@@ -164,7 +164,7 @@ final class EmergencyControls: NSObject, NSApplicationDelegate, NSTableViewDataS
     table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
     table.autoresizingMask = [.width]
     table.rowHeight = 56
-    table.backgroundColor = NSColor(BlitzUI.panelBackground)
+    table.backgroundColor = NSColor(BlitzUI.canvasBackground)
     table.gridColor = NSColor(BlitzUI.separator)
     table.gridStyleMask = .solidHorizontalGridLineMask
     table.headerView = nil
@@ -178,7 +178,7 @@ final class EmergencyControls: NSObject, NSApplicationDelegate, NSTableViewDataS
     scroll.layer?.cornerRadius = BlitzUI.cardRadius
     scroll.layer?.borderWidth = 1
     scroll.layer?.borderColor = NSColor(BlitzUI.panelStroke).cgColor
-    scroll.backgroundColor = NSColor(BlitzUI.panelBackground)
+    scroll.backgroundColor = NSColor(BlitzUI.canvasBackground)
     scroll.documentView = table
     root.addArrangedSubview(scroll)
     root.addArrangedSubview(status)
@@ -341,7 +341,7 @@ final class EmergencyControls: NSObject, NSApplicationDelegate, NSTableViewDataS
     let text = NSTextField(
       wrappingLabelWithString: isMemory
         ? ByteText.full(target.bytes)
-        : "\(target.name)\(target.suspended ? " · Suspended" : "")\n\(target.detail)")
+        : "\(target.name)\(target.suspended ? ", paused" : "")\n\(target.detail)")
     text.font =
       isMemory ? .monospacedDigitSystemFont(ofSize: 12, weight: .medium) : .systemFont(ofSize: 12)
     text.textColor = NSColor(BlitzUI.primaryText)

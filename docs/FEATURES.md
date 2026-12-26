@@ -7,25 +7,22 @@ The [README](../README.md) has the overview, and [Privacy](PRIVACY.md) covers da
 
 | Page | What it does |
 | --- | --- |
-| Overview | One-click cache cleanup, CPU, RAM, storage, pressure guidance, and the AI threads using the most memory. |
-| Memory | Apps and AI sessions with process controls, individual process footprints, search, and pressure history. |
-| CPU | Current usage per process. A process using several cores can exceed 100%. |
-| Storage | Browse, Inventory, and Cleanup, with no nested tab bar. |
-| Revive apps | Live app checks, Revive and Force Quit on each app, bulk recovery for stopped apps, and recent crashes. |
-| Projects | Servers and background workers grouped by project, with memory, CPU, Stop, Pause and Resume, and Keep running. Leftover processes whose app or terminal closed. |
+| Apps | Everything running, with CPU and memory: apps, AI sessions, and project tools. This Mac, the first row, says what to fix and shows memory and CPU history. Processes and Background are separate lists. |
+| Projects | Repositories, worktrees, and folders with something running, with memory, Stop, Pause and Resume, and Keep running. Processes whose app or terminal closed are listed below. |
+| Storage | Usage, Browse, and Clean up. |
 | Settings | Permission setup, menu bar values, notifications, launch at login, and project locations. |
 
 ## Menu bar
 
-The menu bar shows CPU, RAM, and free storage. Clicking it opens a panel with a memory chart, CPU and storage
-tiles, the apps using the most memory, and shortcuts into the dashboard.
+The menu bar shows CPU, RAM, and free storage. Clicking it opens a panel with all three, the worst
+problem and its fix, the apps using the most memory, and other drives.
 
 Resource samples update every two seconds. Project, disk, and window checks run on their own, slower schedules.
 Process and AI-session snapshots also refresh every two seconds while BlitzClean is in front, and never overlap.
 In the background, process checks slow to about every eight to ten seconds.
 
 Closing the dashboard with its red button, Command-W, Command-Q, or Dock Quit keeps the menu bar monitor running.
-To exit completely, open the panel's gear menu and choose Stop monitoring and quit.
+To exit completely, open the panel's menu and choose Quit BlitzClean.
 
 Settings offers Available GB, Used GB, and Used % for RAM, and remembers the choice.
 Available memory includes memory macOS can reclaim for apps. CPU is always a utilization percentage.
@@ -40,10 +37,9 @@ Settings > Finish setup lists the permissions that are still missing, and disapp
 
 ## Recover apps
 
-Open Revive apps from the sidebar, the menu bar, or the Tools menu (`Shift-Command-R`).
-Stopped and unresponsive apps are listed first, and each Revive runs without waiting for the full scan.
+Frozen apps are at the top of Apps. Tools → Unfreeze an app (`Shift-Command-R`) goes there.
 
-Revive resumes stopped processes and checks whether their windows respond. It does not restart a running app.
+Unfreeze resumes stopped processes and checks whether their windows respond. It does not restart a running app.
 An app stuck in a deadlock can stay unresponsive; Force Quit is then available, after an inline warning about
 unsaved work.
 
@@ -51,12 +47,12 @@ Recent crashes can be reopened or dismissed. A successful recovery never hides a
 
 ## Memory by process
 
-Memory → Processes shows individual physical footprints from the existing live process snapshot.
+Apps → Processes shows individual physical footprints from the existing live process snapshot.
 Each row has a process label, owning app when identifiable, PID, and RAM usage without child-process totals.
-Search matches names, owners, PIDs, and project paths. Rows are sorted by RAM, then PID, with unavailable
-measurements last. The first 30 rows appear initially; Show all reveals the remainder.
+Search matches names, owners, PIDs, and project paths. Rows sort by name, CPU, or memory, with
+unavailable measurements last.
 The list covers accessible processes in the current user account and excludes BlitzClean itself.
-These footprints do not sum to total system RAM. The existing Apps & AI view retains process controls.
+These footprints do not sum to total system RAM. Process controls are on the Apps list.
 
 ## Leftover processes
 
@@ -80,22 +76,20 @@ from the list until Show again. Hidden names are the only saved data.
 
 ### Quick clean
 
-Overview scans known npm, Homebrew, pip, Yarn, Xcode, Safari, Chrome, and Firefox cache locations on first appearance.
-Clean permanently removes all eligible caches with one click. Candidates must be unchanged for at least
+Storage → Clean up → Caches and reports finds known npm, Homebrew, pip, Yarn, Xcode, Safari, Chrome, and
+Firefox caches. They start selected, and Delete asks once before removing them permanently. Candidates must be unchanged for at least
 seven days; running tools, open files, symbolic links, changed contents, and unverifiable checks block removal.
 This does not remove apps, personal files, project dependencies, or Docker data.
-The animation runs during scanning and cleanup and respects Reduce Motion. Completion reports removed cache
-bytes separately from the observed change in free disk space. Skips remain visible through Details, which opens
-the shared Storage Cleanup view. Scan again refreshes the estimate. No Mole installation is required.
+What was kept or skipped is listed below with the reason. Scan again refreshes the estimate. No Mole installation is required.
 
 ### System Data cleanup
 
-Storage → Cleanup starts with System Data cleanup. It lists eligible caches and user-owned diagnostic reports.
+Caches and reports lists eligible caches and user-owned diagnostic reports.
 Browser caches stay while the browser or known helpers run. Personal browser profiles, history, and passwords
 are outside the supported cache roots. Cache contents must be unchanged for at least seven days.
 Diagnostic reports must be regular `.ips`, `.crash`, `.diag`, `.hang`, or `.spin` files, directly inside the
-current user's `~/Library/Logs/DiagnosticReports`, and unchanged for at least 30 days. Reports are excluded
-from Overview's one-click Clean action; deletion requires explicit selection and inline review.
+current user's `~/Library/Logs/DiagnosticReports`, and unchanged for at least 30 days. Reports
+start unselected.
 All removals recheck location, identity, age, current ownership, and open files, and use the shared history.
 
 The eligible cleanup size is not Apple's full System Data figure. As described in
@@ -105,7 +99,7 @@ app databases, or arbitrary temporary folders through this feature.
 
 ### Old downloads and screenshots
 
-Storage → Cleanup lists items at the top of Downloads, plus screenshots and screen recordings on the Desktop or
+Clean up lists items at the top of Downloads, plus screenshots and screen recordings on the Desktop or
 in the custom screenshot folder, that were not added, changed or opened for 3 months, 6 months or 1 year.
 A folder counts only when nothing inside changed; folders too large to read fully are left out. Apps and
 unfinished downloads are skipped. Move to Trash rechecks each item and skips anything open; Undo puts them back.
@@ -121,11 +115,11 @@ Scan every connected local drive, including hidden files, app packages, and depe
 BlitzClean keeps the 5,000 largest files, shows progress, can be cancelled, and lists locations it could not read.
 It remembers whether you last used Browse or Largest files.
 
-### Inventory
+### Usage
 
-See installed apps, vendor app folders, Xcode, simulator data, caches, and developer storage.
+See what fills the startup drive by kind, and open a kind for its folders. Other drives are listed below.
 
-### Cleanup
+### Clean up
 
 Review caches, dependencies, build output, simulators, Docker, worktrees, and folders removed before.
 
@@ -172,13 +166,12 @@ and BlitzClean never kills apps or deletes files on its own.
 
 Personal files and folders go to the Trash after an inline review and a fresh identity check.
 You can still recover them, and the space is freed when you empty the Trash in Finder.
-BlitzClean never empties the Trash for you.
+BlitzClean empties the Trash only when you confirm it.
 
-Overview's Clean action permanently deletes the eligible known caches shown in its estimate.
-Storage's cache and developer cleanup permanently delete rebuildable data after individual selection and review.
+Clean up permanently deletes caches and other rebuildable data after one review.
 Old diagnostic reports are also permanently removable after individual selection and review; they cannot be recovered.
 Running tools, open files, recent changes, protected paths, or an incomplete check block the removal.
-Scans never select anything automatically.
+Only rebuildable caches start selected; nothing is deleted without a confirmation.
 
 A folder's size is an estimate of the space you get back. APFS shared blocks and files written in the
 meantime change the real result.

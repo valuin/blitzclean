@@ -11,6 +11,7 @@ enum ByteText {
     format((bytes: bytes, fractionDigits: 0))
   }
 
+  /// One decimal from 1 GB up; smaller sizes are whole numbers.
   static func full(_ bytes: UInt64) -> String {
     format((bytes: bytes, fractionDigits: 1))
   }
@@ -26,13 +27,9 @@ enum ByteText {
 
     if input.bytes < 1_000 { return "\(input.bytes) B" }
     if input.bytes < 1_000_000 {
-      return (Double(input.bytes) / 1_000).formatted(
-        .number.precision(.fractionLength(input.fractionDigits))
-      ) + " KB"
+      return (Double(input.bytes) / 1_000).formatted(.number.precision(.fractionLength(0))) + " KB"
     }
-    let megabytes = Double(input.bytes) / 1_000_000
-    return megabytes.formatted(
-      .number.precision(.fractionLength(input.fractionDigits))
-    ) + " MB"
+    return (Double(input.bytes) / 1_000_000).formatted(.number.precision(.fractionLength(0)))
+      + " MB"
   }
 }

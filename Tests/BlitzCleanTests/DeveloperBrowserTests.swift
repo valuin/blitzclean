@@ -178,7 +178,13 @@ struct DeveloperBrowserTests {
       .init(directory: fixture.root, arguments: ["worktree", "unlock", assessment.record.path]))
     try fixture.git(.init(directory: assessment.record.path, arguments: ["checkout", "--detach"]))
     let detached = try #require(try GitWorktrees.list(fixture.root).get().first { !$0.primary })
-    #expect(fixture.inspect(detached).blocker == "Detached HEAD. Save its commits first.")
+    #expect(fixture.inspect(detached).blocker == "Not on a branch. Its commits could be lost.")
+    let active = GitWorktrees.inspect(
+      .init(
+        repository: fixture.root, record: assessment.record, base: GitWorktrees.base(fixture.root),
+        activeDirectories: [assessment.record.path], keptDirectories: []))
+    #expect(!DeveloperArtifactCleanup.canForce(fixture.artifact(active)))
+    #expect(!DeveloperArtifactCleanup.canForce(fixture.artifact(fixture.inspect(detached))))
   }
 
   @Test

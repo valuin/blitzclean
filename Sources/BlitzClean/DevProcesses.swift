@@ -33,7 +33,7 @@ enum DevProcessKind: String, Equatable, Sendable, CaseIterable {
   var systemImage: String {
     switch self {
     case .claudeCode:
-      "sparkles.rectangle.stack"
+      "rectangle.stack"
     case .codex:
       "terminal.fill"
     case .aiAgent:
@@ -178,7 +178,7 @@ enum DevProcessClassifier {
       }
       let mode = tokens.contains("--output-format") ? "headless" : "interactive"
       let detail = [session.map { "session \($0)" }, mode].compactMap { $0 }.joined(
-        separator: " · ")
+        separator: ", ")
       return make(.claudeCode, name: "Claude Code", detail: detail)
     }
 

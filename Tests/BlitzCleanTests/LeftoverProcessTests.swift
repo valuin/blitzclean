@@ -234,7 +234,7 @@ struct LeftoverProcessTests {
     #expect(
       message(
         .init(requested: [request, request, request], signaled: [request, request], running: 1))
-        == "Quit 1 of 3 leftover processes · 1 still running · 1 exited, changed, or protected")
+        == "Quit 1 of 3 leftover processes, 1 still running, 1 exited, changed, or protected")
   }
 
   /// Starts `sleep` as a background job of a shell that exits at once, so launchd adopts it.

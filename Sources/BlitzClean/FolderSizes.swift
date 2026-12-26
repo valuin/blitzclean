@@ -408,7 +408,7 @@ final class FolderExplorerModel: ObservableObject {
     if updated != entries { entries = updated }
     if input.progress.unreadable > 0 {
       statusMessage =
-        "\(input.progress.unreadable) locations unreadable. ≥ is a measured minimum; ~ is a saved size."
+        "\(input.progress.unreadable) folders could not be read, so sizes marked ≥ are at least that much."
     }
     pendingCount = entries.filter { $0.isDirectory && $0.bytes == nil }.count
   }
