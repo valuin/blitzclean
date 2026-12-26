@@ -53,7 +53,7 @@ struct BlitzCleanApp: App {
       }
     }
     .windowStyle(.hiddenTitleBar)
-    .defaultSize(width: 1080, height: 820)
+    .defaultSize(width: 1120, height: 760)
     .opensOnlyOnRequest()
     .commands {
       CommandGroup(replacing: .sidebar) {}
@@ -74,7 +74,7 @@ struct BlitzCleanApp: App {
       CommandMenu("Tools") {
         Button("Emergency controls…") { EmergencyControlsLauncher.open() }
           .keyboardShortcut("r", modifiers: [.control, .option, .command])
-        Button("Revive frozen app…") {
+        Button("Unfreeze an app…") {
           NotificationCenter.default.post(name: .openAppRecovery, object: nil)
         }.keyboardShortcut("r", modifiers: [.command, .shift])
       }

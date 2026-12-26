@@ -12,7 +12,7 @@ struct BuildBrakeProcess: Codable, Equatable, Sendable {
   /// The agent that started it, such as "Claude Code"; nil when a person did.
   let agent: String?
 
-  var label: String { project.map { "\(name) · \($0)" } ?? name }
+  var label: String { project.map { "\(name) in \($0)" } ?? name }
 }
 
 /// A build seen this sample, with how fast its memory grew over the last few seconds.

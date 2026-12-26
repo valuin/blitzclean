@@ -195,7 +195,7 @@ enum BackgroundLoadRules {
       let every = service.interval.map { " every \(Self.duration($0))" } ?? ""
       return BackgroundFinding(
         id: id, kind: .failingJob, title: service.command,
-        detail: "Fails\(every) · \(Self.exitReason(status)) · \(service.label)",
+        detail: "Fails\(every): \(Self.exitReason(status)). \(service.label)",
         value: nil, bytes: 0, action: .turnOff(service))
     }
     guard input.state?.processID != nil, service.keepAlive || service.runAtLoad,
@@ -204,8 +204,8 @@ enum BackgroundLoadRules {
     return BackgroundFinding(
       id: id, kind: .loginService, title: service.command,
       detail: service.keepAlive
-        ? "Starts at login and restarts when it exits · \(service.label)"
-        : "Starts at login · \(service.label)",
+        ? "Starts at login and restarts when it exits. \(service.label)"
+        : "Starts at login. \(service.label)",
       value: ByteText.compact(input.memory), bytes: input.memory, action: .turnOff(service))
   }
 
@@ -224,7 +224,7 @@ enum BackgroundLoadRules {
       return BackgroundFinding(
         id: "tools:\(key)", kind: .agentTools, title: key,
         detail:
-          "\(copies.count) copies, one per agent session · load it only in the repos that use it",
+          "\(copies.count) copies, one per agent session. Load it only in the repos that use it",
         value: ByteText.compact(bytes), bytes: bytes, action: nil)
     }
   }
@@ -244,7 +244,7 @@ enum BackgroundLoadRules {
       return BackgroundFinding(
         id: "disk:\(command)", kind: .diskWriter, title: command,
         detail:
-          "Wrote \(ByteText.compact(worst.write.bytes)) in \(Self.duration(worst.write.seconds)) · "
+          "Wrote \(ByteText.compact(worst.write.bytes)) in \(Self.duration(worst.write.seconds)). "
           + "macOS flagged it \(times) this week",
         value: ByteText.compact(worst.write.bytes), bytes: worst.write.bytes,
         action: .reveal(worst.path))
@@ -314,7 +314,7 @@ enum BackgroundLoadScanner {
       findings.append(
         .init(
           id: "vm:\(resource.id)", kind: .virtualMachine, title: "Virtual machine",
-          detail: "Holds its memory until stopped · \(resource.owner)",
+          detail: "Holds its memory until stopped. \(resource.owner)",
           value: ByteText.compact(bytes), bytes: bytes, action: nil))
     }
 

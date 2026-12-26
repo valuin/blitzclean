@@ -74,7 +74,7 @@ final class MemoryNotifications: NSObject, UNUserNotificationCenterDelegate {
     } else if !settings.alertsEnabled {
       status = "Permission granted; enable banners in Notification Settings"
     } else {
-      status = "Alerts allowed · Focus and macOS settings still apply"
+      status = "Alerts allowed"
     }
   }
 

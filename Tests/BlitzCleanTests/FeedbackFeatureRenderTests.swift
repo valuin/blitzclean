@@ -6,36 +6,12 @@ import Testing
 
 @MainActor
 struct FeedbackFeatureRenderTests {
-  @Test func rendersMemoryAndSystemDataWhenRequested() async throws {
+  @Test func rendersCacheSelectionWhenRequested() async throws {
     guard let output = ProcessInfo.processInfo.environment["BLITZCLEAN_FEEDBACK_RENDER_DIR"] else {
       return
     }
     let directory = URL(fileURLWithPath: output)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    let resources: [ResourceProcess] = [
-      .init(
-        processID: 99901, parentProcessID: 1, name: "Browser Helper (Renderer)", owner: "Browser",
-        directory: nil, memoryBytes: 3_600_000_000, cpuPercent: 0, isTool: false,
-        executable: "/usr/local/bin/node"),
-      .init(
-        processID: 99902, parentProcessID: 1,
-        name: "A long background process name with a long owner",
-        owner: "An application with a long name", directory: "/dev/project",
-        memoryBytes: 128_000_000, cpuPercent: 0, isTool: false, executable: "/usr/local/bin/node"),
-      .init(
-        processID: 99903, parentProcessID: 1, name: "Restricted helper",
-        owner: "Background service",
-        directory: nil, memoryBytes: nil, cpuPercent: 0, isTool: false,
-        executable: "/usr/local/bin/node"),
-    ]
-    for query in ["", "no-results"] {
-      try write(
-        .init(
-          view: AnyView(
-            MemoryProcessesView(
-              processes: resources, isLoading: false, query: query, scanMessage: nil)),
-          directory: directory, name: query.isEmpty ? "processes" : "empty-processes"))
-    }
     let historyRoot = FileManager.default.temporaryDirectory.appendingPathComponent(
       "feedback-render-\(UUID())")
     defer { try? FileManager.default.removeItem(at: historyRoot) }

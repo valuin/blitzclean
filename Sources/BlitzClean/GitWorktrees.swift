@@ -129,7 +129,7 @@ enum GitWorktrees {
     } else if record.prunable || identity == nil {
       blocker = "Missing folder or symbolic link"
     } else if record.branch == nil {
-      blocker = "Detached HEAD. Save its commits first."
+      blocker = "Not on a branch. Its commits could be lost."
     } else if input.keptDirectories.contains(where: {
       DeveloperPath.contains(.init(path: record.path, root: $0))
     }) {

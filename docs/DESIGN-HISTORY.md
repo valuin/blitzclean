@@ -3,6 +3,14 @@
 Dated decisions, newest first. Later entries override earlier ones. The current rules are in
 [DESIGN.md](DESIGN.md); read this file only to learn why a rule exists.
 
+## December 26 list and details
+
+The user found the layout, spacing and wording unfinished: cards inside cards, repeated numbers, labels nobody
+needed and seven pages that overlapped. Of three mock-ups they chose a list with details.
+Overview, Memory, CPU and Revive apps became one Apps page, whose first row is the Mac itself. Every page now
+uses the same list and details, one mint button and plain words. "Revive" became "Unfreeze". The Overview audit
+is gone, because Clean up covers the same findings. Emergency controls moved into the menu bar panel's menu.
+
 ## November 18 drive analysis
 
 Selecting a capacity ring now answers what occupies that volume. Category bars open its largest files.

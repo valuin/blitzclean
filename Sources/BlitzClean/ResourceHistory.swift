@@ -184,7 +184,7 @@ enum CPUProcessReader {
   static func group(_ input: GroupInput) -> String {
     if let app = ResourceOwnership.appName(input.executable) { return app }
     if input.executable.contains("/claude/versions/") { return "Claude Code" }
-    return input.project.map { "\(input.name) · \($0)" } ?? input.name
+    return input.project.map { "\(input.name) in \($0)" } ?? input.name
   }
 
   static func counters() -> [CPUCounter] {

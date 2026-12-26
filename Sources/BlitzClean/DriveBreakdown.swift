@@ -40,14 +40,14 @@ enum DriveGroup: String, CaseIterable, Codable, Sendable {
 
   var detail: String {
     switch self {
-    case .personal: "Documents, downloads, photos and media · browse to choose what goes"
+    case .personal: "Documents, downloads, photos and media. Browse to choose what goes"
     case .home: "Code and other folders in your home folder"
-    case .caches: "Rebuilt automatically · safe to delete"
+    case .caches: "Rebuilt automatically. Safe to delete"
     case .simulators: "Simulated iPhones and iOS versions installed by Xcode"
     case .ai: "Codex and Claude chats, worktrees and temporary files"
     case .containers: "Container images, volumes and Linux VM disks"
     case .apps: "Installed applications"
-    case .messages: "Attachments and mailboxes · remove them in the app"
+    case .messages: "Attachments and mailboxes. Remove them in the app"
     case .appData: "Settings, databases and downloads kept by apps"
     case .trash: "Deleted items still using space"
     case .system: "Managed by macOS"
@@ -58,7 +58,7 @@ enum DriveGroup: String, CaseIterable, Codable, Sendable {
     switch self {
     case .personal: "photo.on.rectangle.angled"
     case .home: "folder.fill"
-    case .caches: "sparkles"
+    case .caches: "archivebox"
     case .simulators: "iphone.gen3"
     case .ai: "brain.head.profile"
     case .containers: "shippingbox.fill"
@@ -175,7 +175,7 @@ struct DriveBreakdown: Equatable, Codable, Sendable {
       .system(
         .init(
           id: "system.swap", title: "Swap",
-          detail: "Memory written to disk · shrinks when memory frees up or after a restart",
+          detail: "Memory written to disk. Shrinks when memory frees up or after a restart",
           bytes: capacity.swap)),
       .system(
         .init(
@@ -252,7 +252,7 @@ struct DriveCatalog: Sendable {
     specs = [
       .init(
         id: "caches.xcode", title: "Xcode build data",
-        detail: "DerivedData · Xcode rebuilds it on the next build", group: .caches,
+        detail: "DerivedData. Xcode rebuilds it on the next build", group: .caches,
         paths: [h + "/Library/Developer/Xcode/DerivedData"], removal: .deleteContents,
         minimumAge: hour),
       .init(
@@ -264,15 +264,15 @@ struct DriveCatalog: Sendable {
         ], removal: .deleteContents, minimumAge: hour),
       .init(
         id: "caches.apps", title: "App caches",
-        detail: "Apps rebuild them · files open in an app are skipped", group: .caches,
+        detail: "Apps rebuild them. Files open in an app are skipped", group: .caches,
         paths: [h + "/Library/Caches"], removal: .deleteContents, minimumAge: hour),
       .init(
         id: "caches.tools", title: "Command-line tool caches",
-        detail: "~/.cache · downloaded again when a tool needs it", group: .caches,
+        detail: "~/.cache. Downloaded again when a tool needs it", group: .caches,
         paths: [h + "/.cache"], removal: .deleteContents, minimumAge: hour),
       .init(
         id: "caches.packages", title: "Package manager caches",
-        detail: "npm, pnpm, Gradle, Bun and Cargo downloads · fetched again on install",
+        detail: "npm, pnpm, Gradle, Bun and Cargo downloads. Fetched again on install",
         group: .caches,
         paths: [
           h + "/.npm", h + "/Library/pnpm/store", h + "/.gradle/caches", h + "/.bun/install/cache",
@@ -280,7 +280,7 @@ struct DriveCatalog: Sendable {
         ], removal: .deleteContents, minimumAge: hour),
       .init(
         id: "caches.temporary", title: "Temporary files",
-        detail: "Left by apps and tools · items used in the last 6 hours stay", group: .caches,
+        detail: "Left by apps and tools. Items used in the last 6 hours stay", group: .caches,
         paths: [input.temporary], removal: .deleteContents, minimumAge: 6 * hour),
       .init(
         id: "caches.logs", title: "Logs", detail: "Diagnostic logs older than a day",
@@ -292,7 +292,7 @@ struct DriveCatalog: Sendable {
         paths: [h + "/Library/Developer/Xcode/Archives"], removal: .reveal),
       .init(
         id: "simulators.devices", title: "Simulator devices",
-        detail: "Simulated iPhones with their apps and data · Xcode creates new ones when needed",
+        detail: "Simulated iPhones with their apps and data. Xcode creates new ones when needed",
         group: .simulators, paths: [h + "/Library/Developer/CoreSimulator/Devices"],
         removal: .simulators),
       .init(
@@ -306,16 +306,16 @@ struct DriveCatalog: Sendable {
         paths: ["/Library/Developer/CoreSimulator", Self.runtimeRoot], removal: .reveal),
       .init(
         id: "ai.codex.temporary", title: "Codex temporary files",
-        detail: "Scratch files from finished Codex tasks · unused for a day", group: .ai,
+        detail: "Scratch files from finished Codex tasks. Unused for a day", group: .ai,
         paths: [h + "/.codex/tmp", h + "/.codex/.tmp"], removal: .deleteContents,
         minimumAge: 24 * hour),
       .init(
         id: "ai.codex.worktrees", title: "Codex worktrees",
-        detail: "Project copies made by Codex · check for unmerged work", group: .ai,
+        detail: "Project copies made by Codex. Check for unmerged work", group: .ai,
         paths: [h + "/.codex/worktrees"], removal: .browse),
       .init(
         id: "ai.codex.history", title: "Codex chat history",
-        detail: "Past sessions · deleting removes them from Codex", group: .ai,
+        detail: "Past sessions. Deleting removes them from Codex", group: .ai,
         paths: [h + "/.codex/sessions", h + "/.codex/archived_sessions"], removal: .browse),
       .init(
         id: "ai.codex", title: "Codex app data", detail: "Settings, databases and plugins",
@@ -323,14 +323,14 @@ struct DriveCatalog: Sendable {
         removal: .reveal),
       .init(
         id: "ai.claude.desktop", title: "Claude desktop",
-        detail: "Includes its virtual machine · manage in Claude", group: .ai,
+        detail: "Includes its virtual machine. Manage in Claude", group: .ai,
         paths: [h + "/Library/Application Support/Claude"], removal: .reveal),
       .init(
         id: "ai.claude.code", title: "Claude Code", detail: "Chats, plugins and settings",
         group: .ai, paths: [h + "/.claude"], removal: .browse),
       .init(
         id: "containers.docker", title: "Docker Desktop",
-        detail: "Images and build cache can be cleaned · volumes are kept", group: .containers,
+        detail: "Images and build cache can be cleaned. Volumes are kept", group: .containers,
         paths: [
           h + "/Library/Containers/com.docker.docker",
           h + "/Library/Group Containers/group.com.docker",
@@ -338,7 +338,7 @@ struct DriveCatalog: Sendable {
         ], removal: .docker),
       .init(
         id: "containers.colima", title: "Colima and Lima VMs",
-        detail: "Linux VM disks used by Docker · clean images through Docker", group: .containers,
+        detail: "Linux VM disks used by Docker. Clean images through Docker", group: .containers,
         paths: [h + "/.colima", h + "/.lima"], removal: .docker),
       .init(
         id: "containers.orbstack", title: "OrbStack", detail: "Manage its data in OrbStack",
@@ -371,7 +371,7 @@ struct DriveCatalog: Sendable {
         group: .personal, paths: [h + "/Library/Mobile Documents"], removal: .reveal),
       .init(
         id: "messages.messages", title: "Messages",
-        detail: "Attachments · Messages › Settings can delete old conversations",
+        detail: "Attachments. Messages › Settings can delete old conversations",
         group: .messages,
         paths: [h + "/Library/Messages", h + "/Library/Containers/com.apple.MobileSMS"],
         removal: .reveal),
@@ -381,17 +381,17 @@ struct DriveCatalog: Sendable {
         removal: .reveal),
       .init(
         id: "messages.whatsapp", title: "WhatsApp",
-        detail: "Media from chats · Settings › Storage in WhatsApp", group: .messages,
+        detail: "Media from chats. Settings › Storage in WhatsApp", group: .messages,
         paths: [
           h + "/Library/Group Containers/group.net.whatsapp.WhatsApp.shared",
           h + "/Library/Containers/net.whatsapp.WhatsApp",
         ], removal: .reveal),
       .init(
-        id: "trash", title: "Trash", detail: "Already deleted · emptying frees the space",
+        id: "trash", title: "Trash", detail: "Already deleted. Emptying frees the space",
         group: .trash, paths: [h + "/.Trash"], removal: .emptyTrash),
       .init(
         id: "apps.homebrew", title: "Homebrew packages",
-        detail: "Command-line tools · brew cleanup removes old versions", group: .apps,
+        detail: "Command-line tools. Brew cleanup removes old versions", group: .apps,
         paths: ["/opt/homebrew", "/usr/local"], removal: .reveal),
     ]
     var exact: [String: String] = [:]
@@ -490,12 +490,12 @@ struct DriveCatalog: Sendable {
     case Self.dependencies:
       return .init(
         id: id, title: "Project dependencies",
-        detail: "node_modules · reinstalled by your package manager", group: .home, paths: [],
+        detail: "node_modules. Reinstalled by your package manager", group: .home, paths: [],
         removal: .projects)
     case Self.builds:
       return .init(
         id: id, title: "Project build output",
-        detail: ".next, .build, DerivedData and Pods inside projects · rebuilt on the next build",
+        detail: ".next, .build, DerivedData and Pods inside projects. Rebuilt on the next build",
         group: .home, paths: [], removal: .projects)
     case Self.homeLoose:
       return .init(
@@ -507,7 +507,7 @@ struct DriveCatalog: Sendable {
         group: .appData, paths: [home + "/Library"], removal: .reveal)
     case Self.sharedLibrary:
       return .init(
-        id: id, title: "Shared app data", detail: "/Library · installed for every user",
+        id: id, title: "Shared app data", detail: "/Library. Installed for every user",
         group: .appData, paths: ["/Library"], removal: .reveal)
     default: break
     }
@@ -516,7 +516,7 @@ struct DriveCatalog: Sendable {
       let runtime = SimulatorRuntimeAsset.read(path)
       return .init(
         id: id, title: "iOS " + (runtime?.version ?? "simulator"),
-        detail: "Simulator version \(runtime?.build ?? "") · its simulated devices go with it",
+        detail: "Simulator version \(runtime?.build ?? ""). Its simulated devices go with it",
         group: .simulators, paths: [path], removal: .simulatorRuntime)
     }
     if id.hasPrefix("app:") {

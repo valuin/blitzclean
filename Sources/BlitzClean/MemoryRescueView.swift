@@ -8,39 +8,30 @@ struct MemoryGuardControls: View {
 
   var body: some View {
     let anyAlert = model.alertsEnabled || model.diskAlertsEnabled
-    VStack(alignment: .leading, spacing: 9) {
+    SettingsGroup("Alerts") {
       Toggle(
-        "Memory alerts",
-        isOn: Binding(
-          get: { model.alertsEnabled }, set: { model.setAlertsEnabled($0) }
-        ))
+        "Warn when memory runs low",
+        isOn: Binding(get: { model.alertsEnabled }, set: { model.setAlertsEnabled($0) }))
       Toggle(
-        "Disk alerts · \(DiskSpacePolicy.reserveLabel) reserve",
-        isOn: Binding(
-          get: { model.diskAlertsEnabled }, set: { model.setDiskAlertsEnabled($0) }
-        ))
-      Toggle("Run builds at background priority", isOn: $backgroundBuilds)
-      Text(
-        backgroundBuilds
-          ? "Typechecks, compilers and agents' scripts use efficiency cores, so apps stay responsive."
-          : "Builds compete with your apps for every core."
-      ).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-      Toggle("Pause builds before memory runs out", isOn: $buildBrake)
-      Text(
-        buildBrake
-          ? "Typechecks, bundlers and scripts over 1 GB, agents' included. They resume on their own."
-          : "Builds run unchecked; a runaway typecheck can restart this Mac."
-      ).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-      Text(anyAlert ? model.notificationStatus : "Alerts paused; monitoring continues")
-        .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-      HStack {
-        Button("Send test alert") { Task { await model.testNotification() } }
-          .disabled(!anyAlert)
-        Button("Notification settings…") { SystemSettingsPane.notifications.open() }
-      }.blitzButton(.quiet).controlSize(.small).padding(.top, 4)
+        "Warn when less than \(DiskSpacePolicy.reserveLabel) of storage is free",
+        isOn: Binding(get: { model.diskAlertsEnabled }, set: { model.setDiskAlertsEnabled($0) }))
+      if anyAlert {
+        Text(model.notificationStatus).font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
+        HStack {
+          Button("Send test alert") { Task { await model.testNotification() } }
+          Button("Open notification settings…") { SystemSettingsPane.notifications.open() }
+        }.blitzButton(.secondary).padding(.top, 8)
+      }
     }
-    .toggleStyle(BlitzSwitchStyle()).font(BlitzType.callout)
-    .blitzCard(padding: 16)
+    SettingsGroup("Builds") {
+      SettingsToggle(
+        title: "Run builds in the background",
+        note: "Apps stay responsive while type checks and compilers run. Builds take longer.",
+        isOn: $backgroundBuilds)
+      SettingsToggle(
+        title: "Pause builds before memory runs out",
+        note: "Only those using more than 1 GB. They continue on their own.", isOn: $buildBrake)
+    }
   }
 }
 

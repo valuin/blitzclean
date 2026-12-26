@@ -233,7 +233,7 @@ final class MemoryRescueModel: NSObject, ObservableObject {
       let sent = await notifications.send(.init(risk: alertRisk, detail: detail, isTest: false))
       if sent {
         alertGate = nextGate
-        record(.init(kind: "alert", detail: "\(alertRisk.title) · notification scheduled"))
+        record(.init(kind: "alert", detail: "\(alertRisk.title). Notification scheduled"))
       }
       notificationStatus = notifications.status
       isSendingAlert = false
@@ -259,7 +259,7 @@ final class MemoryRescueModel: NSObject, ObservableObject {
       guard let self else { return }
       if await notifications.sendDisk(assessment) {
         diskAlertGate = nextGate
-        record(.init(kind: "disk-alert", detail: assessment.detail + " · notification scheduled"))
+        record(.init(kind: "disk-alert", detail: assessment.detail + ". Notification scheduled"))
       }
       notificationStatus = notifications.status
       isSendingDiskAlert = false
@@ -368,7 +368,7 @@ final class MemoryRescueModel: NSObject, ObservableObject {
     }
     let measured =
       change.map {
-        " · available memory \($0 >= 0 ? "+" : "−")\(ByteText.full(UInt64(abs($0))))"
+        ". Available memory \($0 >= 0 ? "+" : "−")\(ByteText.full(UInt64(abs($0))))"
       } ?? ""
     statusMessage = "\(app.name) quit\(measured)"
     record(.init(kind: "quit-completed", detail: statusMessage ?? "Quit completed"))

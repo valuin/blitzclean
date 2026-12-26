@@ -24,8 +24,8 @@ struct ProcessOrigin: Equatable, Sendable {
     } else if let launcher {
       parts.append("started by \(launcher)")
     }
-    if let startedAt { parts.append("up \(MemoryControlView.uptime(since: startedAt))") }
-    return parts.joined(separator: " · ")
+    if let startedAt { parts.append("up \(DurationText.since(startedAt))") }
+    return parts.joined(separator: ", ")
   }
 
   struct ToolMatch: Equatable {

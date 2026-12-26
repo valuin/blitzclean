@@ -109,24 +109,6 @@ struct OldFilesTests {
     #expect(FileManager.default.fileExists(atPath: original.path))
     #expect(FileManager.default.fileExists(atPath: trash.appendingPathComponent("b.pdf").path))
   }
-
-  @Test func overviewOffersOldFilesAsAReviewedFinding() {
-    var progress = AuditProgress()
-    progress.begin(at: now)
-    progress.finish(.init(check: .oldFiles, warnings: [], date: now))
-    let findings = AuditFindings(
-      progress: progress,
-      cleanup: .init(
-        .init(items: [], dockerBytes: 0, hasSkippedLocations: false, dockerUnavailable: false)),
-      quickBytes: 0, canClean: false, pressure: .checking, detachedCount: 0, detachedBytes: 0,
-      recoveryCount: 0,
-      personalFiles: .init(
-        oldCount: 12, oldBytes: 3_000_000_000, oldAge: "6 months", largeCount: 2,
-        largeBytes: 900_000_000))
-    let finding = findings.recommendations.first { $0.id == "old-files" }
-    #expect(finding?.action == .cleanup(.oldFiles))
-    #expect(finding?.reward == 3_000_000_000)
-  }
 }
 
 struct ResourceLeaderTests {
@@ -171,7 +153,7 @@ struct ResourceLeaderTests {
     #expect(
       CPUProcessReader.group(
         .init(executable: "/opt/homebrew/bin/node", name: "node", project: "affonso"))
-        == "node · affonso")
+        == "node in affonso")
     #expect(
       CPUProcessReader.group(
         .init(executable: "/opt/homebrew/bin/node", name: "node", project: nil))
@@ -270,7 +252,7 @@ struct LargeFileTests {
   }
 }
 
-struct SidebarInsightTests {
+struct SidebarValueTests {
   private func snapshot(cpu: Double, diskFree: UInt64) -> SystemSnapshot {
     let gib: UInt64 = 1 << 30
     return SystemSnapshot(
@@ -280,34 +262,25 @@ struct SidebarInsightTests {
         updatedAt: .now))
   }
 
-  @Test func namesWhatIsBusyAndFlagsOnlyProblems() {
-    let insights = SidebarInsights.make(
+  @Test func showsOneFigurePerPageAndFlagsOnlyProblems() {
+    let values = SidebarValue.all(
       .init(
-        snapshot: snapshot(cpu: 1, diskFree: 6), memoryTone: .good,
-        leads: .init(
-          cpu: .init(name: "Google Chrome", value: 409),
-          memory: .init(name: "ChatGPT", value: 12e9)),
-        pressure: .checking, recoveryCount: 2, projectProcesses: [], leftoverCount: 0))
-    #expect(insights[.cpu]?.text == "100% · Chrome")
-    #expect(insights[.cpu]?.needsAttention == true)
-    #expect(insights[.memory]?.text.hasSuffix("· ChatGPT") == true)
-    #expect(insights[.memory]?.needsAttention == false)
-    #expect(insights[.storage]?.needsAttention == true)
-    #expect(insights[.recovery] == .init(text: "2 not responding", tone: .warning))
-    #expect(insights[.overview] == nil)
-    #expect(insights[.projects]?.text == "None running")
+        snapshot: snapshot(cpu: 1, diskFree: 6), frozenApps: 2, agents: 1, missingPermissions: 0))
+    #expect(values[.apps] == .init(text: "2 frozen", tone: .warning))
+    #expect(values[.projects] == .init(text: "1 agent", tone: .muted))
+    #expect(values[.storage]?.text.hasSuffix("free") == true)
+    #expect(values[.storage]?.tone == .critical)
+    #expect(values[.settings] == nil)
   }
 
-  @Test func usesTheNewestRecordedLeads() {
-    let now = Date.now
-    let leads = SidebarInsights.latestLeads([
+  @Test func staysEmptyWhenNothingIsRunningOrWrong() {
+    let values = SidebarValue.all(
       .init(
-        date: now, cpu: 0.2, memory: 0.5, cpuLead: .init(name: "Xcode", value: 300),
-        memoryLead: nil),
-      .init(date: now.addingTimeInterval(2), cpu: 0.2, memory: 0.5),
-    ])
-    #expect(leads.cpu?.name == "Xcode")
-    #expect(leads.memory == nil)
+        snapshot: snapshot(cpu: 0.1, diskFree: 300), frozenApps: 0, agents: 0,
+        missingPermissions: 0))
+    #expect(values[.apps] == nil)
+    #expect(values[.projects] == nil)
+    #expect(values[.storage]?.tone == .good)
   }
 }
 
@@ -362,9 +335,9 @@ struct BackgroundCostTests {
     let stored = cache.store(
       .init(
         key: key,
-        identity: .init(name: "node", executable: "/usr/local/bin/node", group: "node · app")
+        identity: .init(name: "node", executable: "/usr/local/bin/node", group: "node in app")
       ))
-    #expect(stored?.group == "node · app")
+    #expect(stored?.group == "node in app")
     #expect(cache.identity(key)?.name == "node")
     #expect(cache.identity(.init(pid: 42, start: 8)) == nil)
   }

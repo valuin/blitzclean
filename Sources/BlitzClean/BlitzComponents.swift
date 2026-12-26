@@ -1,25 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Section title with an optional item count and up to two trailing actions.
-struct BlitzSectionHeader<Trailing: View>: View {
-  let title: String
-  let count: Int?
-  @ViewBuilder let trailing: () -> Trailing
-
-  var body: some View {
-    HStack(spacing: 6) {
-      Text(title).font(BlitzType.section)
-      if let count {
-        Text("\(count)").font(BlitzType.caption).monospacedDigit()
-          .foregroundStyle(BlitzUI.tertiaryText)
-      }
-      Spacer(minLength: 8)
-      trailing()
-    }.accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader)
-  }
-}
-
 /// One-line empty or loading state.
 struct BlitzEmptyRow: View {
   let text: String
@@ -95,42 +76,6 @@ enum Finder {
   }
 }
 
-/// App icon, name, one detail line and an optional warning, shared by Memory and Revive rows.
-struct AppRowIdentity: View {
-  let app: MemoryApp
-  let detail: String?
-  let warning: String?
-
-  var body: some View {
-    HStack(spacing: 12) {
-      AppMemoryIcon(app: app)
-      VStack(alignment: .leading, spacing: 2) {
-        Text(app.name).font(BlitzType.rowTitle).lineLimit(1)
-        if let detail {
-          Text(detail).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-            .lineLimit(1).help(detail)
-        }
-        if let warning {
-          Text(warning).font(BlitzType.caption).foregroundStyle(BlitzUI.warning)
-            .fixedSize(horizontal: false, vertical: true)
-        }
-      }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-  }
-}
-
-/// Search pinned above a scrolling page.
-struct PageSearchBar: View {
-  let title: String
-  @Binding var text: String
-
-  var body: some View {
-    BlitzSearchField(title: title, text: $text)
-      .padding(.horizontal, BlitzUI.pagePadding).padding(.vertical, 12)
-      .background(BlitzUI.canvasBackground)
-  }
-}
-
 /// Menu row with a trailing checkmark for an on/off choice; menus use buttons, not toggles.
 struct MenuCheckLabel: View {
   let title: String
@@ -142,20 +87,6 @@ struct MenuCheckLabel: View {
       Spacer()
       Image(systemName: "checkmark").opacity(isOn ? 1 : 0)
     }.accessibilityValue(isOn ? "On" : "Off")
-  }
-}
-
-/// Count of items that need the user, on navigation items and buttons.
-struct BlitzCountBadge: View {
-  let count: Int
-  let label: String
-
-  var body: some View {
-    Text("\(count)").font(BlitzType.captionEmphasis).monospacedDigit()
-      .foregroundStyle(.black.opacity(0.88))
-      .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18)
-      .background(BlitzUI.warning, in: .capsule)
-      .accessibilityLabel(label)
   }
 }
 

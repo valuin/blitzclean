@@ -1,55 +1,92 @@
 import AppKit
 import SwiftUI
 
+/// Repositories, AI agents and other folders with something running, and what each is doing.
 struct WorkspaceProjectsView: View {
   @ObservedObject var processes: DevProcessModel
   @ObservedObject var controller: WorkspaceController
   @ObservedObject var monitor: SystemMonitor
   @StateObject var repos = RepoWorkspaceModel()
-  @State var expandedIdle: Set<String> = []
-  @State private var query = ""
-  @State private var editing: WorkspacePreference?
-  @State private var pending: LeftoverAction?
-  @State private var showsAllLeftovers = false
   @StateObject var docker = DockerProjectsModel()
+  @State var selection = ""
+  @State var editing: WorkspacePreference?
+  @State var pending: PendingProcessAction?
+  @State private var query = ""
 
-  private static let leftoverLimit = 8
+  enum Item: Identifiable {
+    case agents
+    case repo(RepoGroup)
+    case worktree(RepoWorktree, RepoGroup)
+    case project(WorkspaceProject)
+    case leftover(LeftoverProcess)
 
-  var body: some View {
-    Group {
-      if let editing {
-        WorkspaceEditor(
-          preference: editing, controller: controller, onClose: { self.editing = nil })
-      } else {
-        projectList
+    var id: String {
+      switch self {
+      case .agents: "agents"
+      case .repo(let group): "repo:" + group.id
+      case .worktree(let worktree, _): "worktree:" + worktree.path
+      case .project(let project): "project:" + project.directory
+      case .leftover(let process): "leftover:" + process.id
       }
+    }
+
+    /// A repository with one worktree in use is one row; two rows would repeat the same numbers.
+    static func rows(_ group: RepoGroup) -> [Item] {
+      let worktrees: [Item] = group.active.map { .worktree($0, group) }
+      return worktrees.count == 1 ? worktrees : [.repo(group)] + worktrees
     }
   }
 
-  private var projectList: some View {
-    ScrollView {
-      LazyVStack(alignment: .leading, spacing: 20) {
-        if let action = processes.projectAction {
-          BlitzStatusLine(text: action, tone: .working)
-        }
-        if let status = controller.status ?? processes.statusMessage ?? repos.message {
-          BlitzStatusLine(text: status, tone: .working)
-        }
-        if let message = docker.message { BlitzStatusLine(text: message, tone: .working) }
-        sections
-      }.padding(BlitzUI.pagePadding)
+  private struct Listing {
+    var agents = false
+    var repos: [RepoGroup] = []
+    var others: [WorkspaceProject] = []
+    var leftovers: [LeftoverProcess] = []
+    var stopped: [WorkspaceProject] = []
+
+    var items: [Item] {
+      (agents ? [.agents] : [])
+        + repos.flatMap(Item.rows) + others.map(Item.project) + leftovers.map(Item.leftover)
+        + stopped.map(Item.project)
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      if let action = pending {
-        BlitzConfirmation(
-          title: action.title, message: action.message, confirmTitle: action.confirmTitle,
-          onConfirm: {
-            pending = nil
-            processes.quitLeftovers(.init(targets: action.processes, force: action.force))
-          }, onCancel: { pending = nil })
+  }
+
+  var body: some View {
+    let listing = listing
+    let items = listing.items
+    let selected = items.first { $0.id == selection } ?? items.first
+    BlitzListDetail {
+      VStack(spacing: 0) {
+        BlitzPageHeader(title: "Projects") {
+          BlitzSearchField(title: "Search", text: $query).frame(minWidth: 90, maxWidth: 200)
+          Button("Add project…") { chooseProject() }.blitzButton(.secondary)
+        }
+        columnTitles
+        ScrollView {
+          LazyVStack(spacing: 0) {
+            rows(listing, selected: selected?.id)
+            if items.isEmpty { empty }
+          }.padding(.horizontal, 8).padding(.bottom, 12)
+        }
+        .blitzArrowKeys(items.map(\.id), selected: selected?.id ?? "") { select($0) }
+      }
+    } detail: {
+      VStack(alignment: .leading, spacing: 18) {
+        if let editing {
+          WorkspaceEditor(
+            preference: editing, controller: controller, onClose: { self.editing = nil }
+          ).id(editing.id)
+        } else if let selected {
+          detail(selected)
+        }
+        if let message = processes.projectAction ?? controller.status ?? processes.statusMessage
+          ?? repos.message ?? docker.message
+        {
+          BlitzStatusLine(text: message, tone: .working)
+        }
       }
     }
-    .navigationTitle("Projects")
+    .blitzConfirmation($pending)
     .task {
       while !Task.isCancelled {
         docker.refresh()
@@ -58,17 +95,17 @@ struct WorkspaceProjectsView: View {
     }
     .onChange(of: controller.preferences) { processes.updateProjectTargets() }
     .onChange(of: processes.scannedAt, initial: true) { readRepositories() }
-    .safeAreaInset(edge: .top, spacing: 0) {
-      HStack(spacing: 8) {
-        BlitzSearchField(title: "Search projects, paths or ports", text: $query)
-        Button("Add project", systemImage: "plus") { chooseProject() }.blitzButton(.secondary)
-      }.padding(.horizontal, BlitzUI.pagePadding).padding(.vertical, 12)
-        .background(BlitzUI.canvasBackground)
-    }
   }
 
-  private var filteredProjects: [WorkspaceProject] {
-    WorkspaceCatalog.includingDocker(
+  private func select(_ id: String) {
+    selection = id
+    editing = nil
+  }
+
+  // MARK: List
+
+  private var listing: Listing {
+    let projects = WorkspaceCatalog.includingDocker(
       .init(
         projects: processes.projects(controller.preferences),
         containers: docker.snapshot?.containers ?? [])
@@ -77,290 +114,175 @@ struct WorkspaceProjectsView: View {
         || project.directory.localizedCaseInsensitiveContains(query)
         || project.servers.flatMap(\.listeningPorts).contains { String($0).contains(query) }
     }
-  }
-
-  @ViewBuilder private var sections: some View {
-    let projects = filteredProjects
     let grouped = RepoGrouping.group(
       .init(
-        projects: projects,
-        agents: processes.threads.filter { query.isEmpty || $0.matches(query) },
+        projects: projects, agents: processes.threads.filter { $0.matches(query) },
         checkouts: repos.checkouts, worktrees: repos.worktrees))
-    let leftovers: [LeftoverProcess] = processes.visibleLeftovers.filter {
-      query.isEmpty || $0.matches(query)
-    }
-    let stopped = projects.filter { !$0.isRunning }
-    if query.isEmpty, !processes.threads.isEmpty {
-      AgentBudgetCard(
-        budget: AgentBudget.make(
-          .init(
-            agents: processes.threads, availableBytes: monitor.snapshot.ramAvailable,
-            pressure: processes.pressure.risk)),
-        pressure: processes.pressure.risk)
-    }
-    if !grouped.repos.isEmpty { repoSection(grouped.repos) }
-    if !grouped.others.isEmpty { section("Other running folders", grouped.others) }
-    if let message = processes.leftoverMessage {
-      BlitzStatusLine(text: message, tone: .working)
-    }
-    if !leftovers.isEmpty { leftoverSection(leftovers) }
-    if !processes.hiddenLeftoverNames.isEmpty, query.isEmpty { hiddenLeftoversLine }
-    if !stopped.isEmpty { section("Saved projects", stopped) }
-    if projects.isEmpty && leftovers.isEmpty {
-      Text(
-        query.isEmpty
-          ? "No projects yet. Running projects appear here; use Add project to save one."
-          : "No projects match this search"
-      ).font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
-    }
+    return Listing(
+      agents: query.isEmpty && !processes.threads.isEmpty, repos: grouped.repos,
+      others: grouped.others,
+      leftovers: processes.visibleLeftovers.filter { query.isEmpty || $0.matches(query) },
+      stopped: projects.filter { !$0.isRunning })
   }
 
-  private func section(_ title: String, _ projects: [WorkspaceProject]) -> some View {
-    let lastID = projects.last?.id
-    return VStack(alignment: .leading, spacing: 10) {
-      BlitzSectionHeader(title: title, count: projects.count) {}
-      LazyVStack(spacing: 0) {
-        ForEach(projects) { project in
-          projectRow(project)
-          if project.id != lastID { BlitzRowDivider(leading: 62) }
+  private enum Columns {
+    static let agents: CGFloat = 70
+    static let memory: CGFloat = 80
+  }
+
+  private var columnTitles: some View {
+    HStack(spacing: 10) {
+      Text("Name")
+      Spacer()
+      Text("Agents").frame(width: Columns.agents, alignment: .trailing)
+      Text("Memory").frame(width: Columns.memory, alignment: .trailing)
+    }.font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
+      .padding(.horizontal, 20).frame(height: 28)
+  }
+
+  @ViewBuilder private func rows(_ listing: Listing, selected: String?) -> some View {
+    if listing.agents { row(.agents, selected: selected) }
+    ForEach(listing.repos) { group in
+      ForEach(Item.rows(group)) { row($0, selected: selected) }
+    }
+    if !listing.others.isEmpty {
+      heading("Other folders")
+      ForEach(listing.others) { row(.project($0), selected: selected) }
+    }
+    if !listing.leftovers.isEmpty || !processes.hiddenLeftoverNames.isEmpty && query.isEmpty {
+      heading("Left running by closed apps")
+      ForEach(listing.leftovers) { row(.leftover($0), selected: selected) }
+      HStack(spacing: 4) {
+        if listing.leftovers.count > 1 {
+          Button("Quit all \(listing.leftovers.count)…") {
+            pending = pendingAction(.quit(listing.leftovers))
+          }.disabled(!processes.stoppingLeftovers.isEmpty)
         }
-      }.blitzTable()
+        if !processes.hiddenLeftoverNames.isEmpty {
+          Button("Show \(processes.hiddenLeftoverNames.count) hidden") {
+            processes.showHiddenLeftovers()
+          }
+        }
+        Spacer()
+      }.blitzButton(.quiet).controlSize(.small).padding(.top, 4)
+    }
+    if !listing.stopped.isEmpty {
+      heading("Not running")
+      ForEach(listing.stopped) { row(.project($0), selected: selected) }
     }
   }
 
-  private func projectRow(_ project: WorkspaceProject) -> some View {
-    let busy =
-      processes.actingProjects.contains(project.directory)
-      || docker.acting.contains(project.directory)
-      || project.servers.contains { processes.stoppingIDs.contains($0.id) }
-    return HStack(spacing: 14) {
+  private func heading(_ title: String) -> some View {
+    BlitzGroupLabel(title: title).frame(maxWidth: .infinity, alignment: .leading)
+      .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 6)
+  }
+
+  @ViewBuilder private var empty: some View {
+    if query.isEmpty {
+      BlitzEmptyRow(
+        text: processes.scannedAt == nil
+          ? "Reading what is running…" : "Projects appear here when something runs in them.",
+        isLoading: processes.scannedAt == nil)
+    } else {
+      BlitzEmptyRow(text: "No matches", isLoading: false)
+    }
+  }
+
+  private func row(_ item: Item, selected: String?) -> some View {
+    let values = values(item)
+    var indent: CGFloat = 0
+    if case .worktree(_, let group) = item, group.active.count > 1 { indent = 24 }
+    return BlitzListRow(
+      title: title(item), isSelected: item.id == selected, indent: indent,
+      select: { select(item.id) }
+    ) {
+      icon(item, size: 24)
+    } trailing: {
+      if isPaused(item) { BlitzStatusBadge(title: "Paused", tone: .warning) }
+      BlitzColumn(text: values.agents, width: Columns.agents)
+      BlitzColumn(text: values.memory, width: Columns.memory)
+    }.id(item.id)
+  }
+
+  private func values(_ item: Item) -> (agents: String, memory: String) {
+    func count(_ value: Int) -> String { value == 0 ? "" : "\(value)" }
+    func size(_ bytes: UInt64) -> String { bytes == 0 ? "" : ByteText.full(bytes) }
+    switch item {
+    case .agents:
+      return (
+        count(processes.threads.count), size(processes.threads.reduce(0) { $0 + $1.memoryBytes })
+      )
+    case .repo(let group): return (count(group.agentCount), size(group.memoryBytes))
+    case .worktree(let worktree, _):
+      return (count(worktree.agents.count), size(worktree.memoryBytes))
+    case .project(let project): return ("", size(project.memoryBytes))
+    case .leftover(let process): return ("", size(process.memoryBytes ?? 0))
+    }
+  }
+
+  func title(_ item: Item) -> String {
+    switch item {
+    case .agents: "All AI agents"
+    case .repo(let group): group.name
+    case .worktree(let worktree, let group):
+      if group.active.count == 1 {
+        group.name
+      } else if let branch = worktree.checkout?.branch,
+        group.active.filter({ $0.checkout?.branch == branch }).count == 1
+      {
+        branch
+      } else {
+        PathName.last(worktree.path)
+      }
+    case .project(let project): project.preference.name
+    case .leftover(let process): process.title
+    }
+  }
+
+  @ViewBuilder func icon(_ item: Item, size: CGFloat) -> some View {
+    switch item {
+    case .agents: BlitzIconTile(symbol: "terminal", tone: .muted, size: size)
+    case .repo(let group):
       ProjectIcon(
-        directory: project.directory, processName: "", size: 32,
-        fallbackSymbol: "folder.fill")
-      VStack(alignment: .leading, spacing: 4) {
-        HStack(spacing: 6) {
-          Text(project.preference.name).font(BlitzType.rowTitle).lineLimit(1)
-          if processes.projectTargets[project.directory]?.isPaused == true {
-            BlitzStatusBadge(title: "Paused", tone: .warning)
-          }
-          if project.preference.keepRunning {
-            Image(systemName: "lock").font(.system(size: 10))
-              .foregroundStyle(BlitzUI.secondaryText).help("This project is kept running")
-          }
-        }
-        Text(
-          project.directory.hasPrefix("docker:")
-            ? "Docker · project not assigned"
-            : project.directory.replacingOccurrences(
-              of: FileManager.default.homeDirectoryForCurrentUser.path, with: "~")
-        )
-        .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-        .lineLimit(1).truncationMode(.middle)
-        portLinks(project)
-        if project.isRunning, let impact = stopImpact(project) {
-          Text(impact).font(BlitzType.caption).foregroundStyle(BlitzUI.tertiaryText)
-            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-        }
-        if let message = processes.projectMessages[project.directory] {
-          Text(message).font(BlitzType.caption).foregroundStyle(BlitzUI.supportingText)
-            .fixedSize(horizontal: false, vertical: true)
-        }
+        directory: group.primaryPath, processName: "", size: size, fallbackSymbol: "folder.fill")
+    case .worktree(_, let group):
+      if size > 24 || group.active.count == 1 {
+        ProjectIcon(
+          directory: group.primaryPath, processName: "", size: size, fallbackSymbol: "folder.fill")
+      } else {
+        Image(systemName: "arrow.triangle.branch").font(.system(size: 12))
+          .foregroundStyle(BlitzUI.secondaryText)
       }
-      Spacer(minLength: 16)
-      BlitzTrailingValue(
-        value: project.resources.isEmpty && !project.containers.isEmpty
-          ? "—" : ByteText.full(project.memoryBytes),
-        detail: project.resources.isEmpty && !project.containers.isEmpty
-          ? "Container RAM unavailable"
-          : "\(project.resources.count) processes in this folder · \(Int(project.cpuPercent))% CPU"
-      ).fixedSize()
-        .help(
-          "Memory measures local host processes. Container memory belongs to Docker's virtual machine."
-        )
-      ZStack(alignment: .trailing) {
-        Color.clear
-        if processes.projectTargets[project.directory] != nil
-          || project.containers.contains(where: \.running)
-        {
-          BlitzProcessButton(
-            title: "Stop", label: "Stop \(project.preference.name)", isBusy: busy
-          ) { stopWorkspace(project) }
-          .disabled(project.preference.keepRunning)
-          .help(
-            "Stop development workers and associated containers. Database volumes are preserved.")
-        } else if !project.servers.isEmpty {
-          BlitzProcessButton(
-            title: "Stop", label: "Stop \(project.preference.name)", isBusy: busy
-          ) { processes.stopProject(project.servers.map { processes.stopRequest($0) }) }
-          .disabled(project.preference.keepRunning)
-          .help("Stop this project's local servers.")
-        } else if !project.containers.isEmpty {
-          BlitzProcessButton(
-            title: "Start", label: "Start \(project.preference.name)", isBusy: busy
-          ) {
-            Task {
-              _ = await docker.apply(
-                .init(directory: project.directory, containers: project.containers, start: true))
-            }
-          }
-        } else if project.preference.startCommand != nil {
-          BlitzProcessButton(
-            title: "Start", label: "Start \(project.preference.name)",
-            isBusy: controller.starting.contains(project.id)
-          ) {
-            controller.start(
-              .init(preference: project.preference, existingServers: project.servers))
-            processes.refresh()
-          }
-        }
-      }.frame(width: 96, height: 34)
-      BlitzActionMenu(label: "Options for \(project.preference.name)") {
-        projectMenu(project)
-      }.disabled(busy)
-    }.blitzRow()
-  }
-
-  @ViewBuilder func portLinks(_ project: WorkspaceProject) -> some View {
-    let ports = project.servers.flatMap { server in
-      server.listeningPorts.map { (name: server.name, port: $0) }
-    }
-    if !ports.isEmpty {
-      HStack(spacing: 6) {
-        ForEach(ports.prefix(4), id: \.port) { item in
-          Button {
-            if let url = URL(string: "http://localhost:\(item.port)") {
-              NSWorkspace.shared.open(url)
-            }
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "globe").font(.system(size: 9, weight: .semibold))
-              Text("localhost:\(String(item.port))").monospacedDigit()
-            }
-            .font(BlitzType.caption).foregroundStyle(BlitzUI.supportingText)
-            .padding(.horizontal, 7).padding(.vertical, 2)
-            .background(Color.white.opacity(0.06), in: .capsule)
-          }.buttonStyle(.plain).blitzPointingHand()
-            .help("Open \(item.name) at http://localhost:\(String(item.port))")
-        }
+    case .project(let project):
+      if project.directory.hasPrefix("docker:") {
+        BlitzIconTile(symbol: "shippingbox", tone: .muted, size: size)
+      } else {
+        ProjectIcon(
+          directory: project.directory, processName: "", size: size, fallbackSymbol: "folder.fill")
       }
+    case .leftover(let process):
+      ProjectIcon(
+        directory: process.workingDirectory, processName: process.executableName, size: size,
+        fallbackSymbol: "terminal.fill")
     }
   }
 
-  @ViewBuilder func projectMenu(_ project: WorkspaceProject) -> some View {
-    if let target = processes.projectTargets[project.directory] {
-      Button(target.isPaused ? "Resume workers" : "Suspend workers — keeps memory") {
-        processes.pauseProject(target)
-      }
-      .disabled(project.preference.keepRunning && !target.isPaused)
-      Divider()
-    }
-    let autoPause = processes.autoPauseDirectories.contains(project.directory)
-    Button {
-      processes.setAutoPause(.init(directory: project.directory, enabled: !autoPause))
-    } label: {
-      MenuCheckLabel(title: "Pause automatically under pressure", isOn: autoPause)
-    }
-    .disabled(
-      project.preference.keepRunning || processes.projectTargets[project.directory] == nil)
-    if !project.containers.isEmpty {
-      Button("Assign containers to project…") {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url {
-          docker.assign(.init(containers: project.containers, directory: url.path))
-        }
-      }
-    }
-    if !project.directory.hasPrefix("docker:") {
-      Button("Configure project…") { editing = project.preference }
-      Button {
-        controller.keep(
-          .init(preference: project.preference, keep: !project.preference.keepRunning))
-      } label: {
-        MenuCheckLabel(title: "Keep running", isOn: project.preference.keepRunning)
-      }
+  private func isPaused(_ item: Item) -> Bool {
+    switch item {
+    case .worktree(let worktree, _):
+      worktree.project.map { processes.projectTargets[$0.directory]?.isPaused == true } ?? false
+    case .project(let project): processes.projectTargets[project.directory]?.isPaused == true
+    case .agents, .repo, .leftover: false
     }
   }
 
-  /// Plain account of what Stop ends and what it leaves alone.
-  func stopImpact(_ project: WorkspaceProject) -> String? {
-    let processCount =
-      processes.projectTargets[project.directory]?.identities.count ?? project.servers.count
-    let containers = project.containers.filter(\.running).count
-    guard processCount > 0 || containers > 0 else { return nil }
-    var ends: [String] = []
-    if processCount > 0 {
-      ends.append(processCount == 1 ? "1 dev process" : "\(processCount) dev processes")
-    }
-    if containers > 0 {
-      ends.append(containers == 1 ? "1 Docker container" : "\(containers) Docker containers")
-    }
-    let stopped = min(
-      project.memoryBytes,
-      processes.projectTargets[project.directory]?.memoryBytes
-        ?? project.servers.reduce(0) { $0 + $1.memoryBytes })
-    let frees = stopped > 0 ? " and frees about \(ByteText.compact(stopped))" : ""
-    return
-      "Stop ends \(ends.joined(separator: " and "))\(frees). Code, files and database volumes stay."
-  }
-
-  func stopWorkspace(_ project: WorkspaceProject) {
-    if let target = processes.projectTargets[project.directory] {
-      processes.stopProjectWorkers(target)
-    } else if !project.servers.isEmpty {
-      processes.stopProject(project.servers.map { processes.stopRequest($0) })
-    }
-    if !project.containers.isEmpty {
-      Task {
-        _ = await docker.apply(
-          .init(directory: project.directory, containers: project.containers, start: false))
-      }
-    }
-  }
-
-  private func leftoverSection(_ leftovers: [LeftoverProcess]) -> some View {
-    let visible =
-      showsAllLeftovers || !query.isEmpty ? leftovers : Array(leftovers.prefix(Self.leftoverLimit))
-    let stopping = !processes.stoppingLeftovers.isEmpty
-    return VStack(alignment: .leading, spacing: 10) {
-      BlitzSectionHeader(title: "Leftover processes", count: leftovers.count) {
-        if leftovers.count > 1 {
-          Button("Quit \(leftovers.count)…") { pending = .quit(leftovers) }
-            .blitzButton(.secondary).controlSize(.small).disabled(stopping || pending != nil)
-            .help("Ask every listed process to quit")
-        }
-      }
-      LazyVStack(spacing: 0) {
-        ForEach(visible) { process in
-          leftoverRow(process)
-          if process.id != visible.last?.id { BlitzRowDivider(leading: 56) }
-        }
-      }.blitzTable()
-      if leftovers.count > Self.leftoverLimit, query.isEmpty {
-        BlitzShowAllButton(
-          total: leftovers.count, noun: "processes", isExpanded: $showsAllLeftovers)
-      }
-    }
-  }
-
-  private func leftoverRow(_ process: LeftoverProcess) -> some View {
-    LeftoverProcessRow(
-      process: process, isBusy: processes.stoppingLeftovers.contains(process.processID),
-      onQuit: { processes.quitLeftovers(.init(targets: [process], force: false)) },
-      onForceQuit: { pending = .forceQuit(process) },
-      onHide: { processes.setLeftoverName(.init(name: process.executableName, hidden: true)) })
-  }
-
-  private var hiddenLeftoversLine: some View {
-    HStack(spacing: 8) {
-      Text("Hidden leftovers: \(processes.hiddenLeftoverNames.joined(separator: ", "))")
-        .font(BlitzType.caption).foregroundStyle(BlitzUI.tertiaryText).lineLimit(1)
-        .truncationMode(.tail)
-      Button("Show again") { processes.showHiddenLeftovers() }
-        .blitzButton(.quiet).controlSize(.small)
-    }
+  func pendingAction(_ action: LeftoverAction) -> PendingProcessAction {
+    let processes = processes
+    return .init(
+      title: action.title, message: action.message, confirmTitle: action.confirmTitle,
+      perform: {
+        processes.quitLeftovers(.init(targets: action.processes, force: action.force))
+      })
   }
 
   private func chooseProject() {
@@ -369,39 +291,42 @@ struct WorkspaceProjectsView: View {
       directory: WorkspacePreferences.canonical(path),
       name: PathName.last(path), keepRunning: false, startCommand: nil)
   }
+
+  /// Git state for every running folder and every folder an agent works in.
+  func readRepositories() {
+    let folders =
+      processes.projects(controller.preferences).filter(\.isRunning).map(\.directory)
+      + processes.threads.compactMap { $0.directory.flatMap(WorkspaceCatalog.root) }
+    repos.update(folders)
+  }
 }
 
+/// Name and start command of a saved project.
 private struct WorkspaceEditor: View {
   @State var preference: WorkspacePreference
   @ObservedObject var controller: WorkspaceController
   let onClose: () -> Void
+
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       Text("Project setup").font(BlitzType.title)
-      Text(preference.directory).font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
-        .textSelection(.enabled)
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Project name").font(BlitzType.rowTitle)
-        TextField("Project name", text: $preference.name).blitzInput()
+      BlitzFacts([("Folder", HomePath.short(preference.directory))])
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Name").font(BlitzType.callout)
+        TextField("Name", text: $preference.name).blitzInput()
       }
-      VStack(alignment: .leading, spacing: 8) {
-        Text("Start command").font(BlitzType.rowTitle)
+      VStack(alignment: .leading, spacing: 6) {
+        Text("Start command").font(BlitzType.callout)
         TextField(
-          "For example: pnpm dev",
+          "pnpm dev",
           text: Binding(
             get: { preference.startCommand ?? "" },
             set: { preference.startCommand = $0.isEmpty ? nil : $0 })
-        )
-        .blitzInput().font(.system(.body, design: .monospaced))
-        Text(
-          "Runs in this folder, using your zsh environment, only when you click Start. Use a foreground server command."
-        )
-        .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
+        ).blitzInput().font(.system(size: 13, design: .monospaced))
+        Text("Runs in this folder when you click Start.").font(BlitzType.body)
+          .foregroundStyle(BlitzUI.secondaryText)
       }
-      Toggle("Keep this project running", isOn: $preference.keepRunning)
-        .toggleStyle(BlitzSwitchStyle()).font(BlitzType.callout)
-      HStack {
-        Spacer()
+      HStack(spacing: 8) {
         Button("Cancel") { onClose() }.keyboardShortcut(.cancelAction).blitzButton(.secondary)
         Button("Save") {
           controller.save(preference)
@@ -409,37 +334,6 @@ private struct WorkspaceEditor: View {
         }.keyboardShortcut(.defaultAction).blitzButton(.accent)
           .disabled(preference.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }
-    }.padding(BlitzUI.pagePadding).frame(
-      maxWidth: 680, maxHeight: .infinity, alignment: .topLeading
-    )
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-}
-
-extension MemoryIncident {
-  /// Recovery entries show "App · Result"; older entries stored signal and hedging text.
-  var displayTitle: String {
-    if kind == "pressure" {
-      let legacy = [
-        "Memory stable": MemoryRisk.normal.title, "Memory demand rising": MemoryRisk.growing.title,
-        "Memory needs attention": MemoryRisk.warning.title,
-        "Memory pressure critical": MemoryRisk.critical.title,
-      ]
-      return legacy[detail] ?? detail
     }
-    guard kind == "app-recovery", let split = detail.range(of: ": ") else { return detail }
-    let name = detail[..<split.lowerBound]
-    let rest = detail[split.upperBound...]
-    let stored = rest.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces)
-    let legacy = [
-      "Resume sent · check the app": "Revived",
-      "Process resumed · check the window": "Revived",
-      "Responding after resume": "Revived",
-      "App is responding": "Running",
-      "No window response": "Not responding",
-      "Response not verified": "Checked",
-      "Recovery unavailable": "Couldn't revive",
-    ]
-    return "\(name) · \(legacy[stored] ?? stored)"
   }
 }

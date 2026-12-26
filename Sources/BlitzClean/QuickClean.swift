@@ -369,7 +369,7 @@ final class QuickCleanModel: ObservableObject {
       let removedSummary =
         removed.isEmpty
         ? "No items removed."
-        : "Removed \(removed.count) \(removed.count == 1 ? "item" : "items") · \(ByteText.full(removedBytes))."
+        : "Removed \(removed.count) \(removed.count == 1 ? "item" : "items"), \(ByteText.full(removedBytes))."
       status =
         failures.isEmpty
         ? removedSummary : removedSummary + " Kept \(failures.count). See details below."

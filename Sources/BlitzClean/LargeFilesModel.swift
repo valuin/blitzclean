@@ -72,7 +72,7 @@ final class LargeFilesModel: ObservableObject {
           CleanupWin(
             id: UUID().uuidString, date: .now, title: "Moved \(item.name) to the Trash",
             paths: [item.path], before: volume, after: volume, bytes: item.bytes))
-        message = "Moved \(item.name) · \(ByteText.full(item.bytes)) to the Trash."
+        message = "Moved \(item.name) to the Trash."
       } catch {
         message = "\(item.name) stayed. \(error.localizedDescription)"
       }

@@ -41,7 +41,7 @@ struct StorageGuidanceTests {
     }
     #expect(
       StorageGuidance.read("/Volumes/harddrive/Downloads/installer.dmg").reason.contains(
-        "if installation is finished"))
+        "not needed after installing"))
   }
 
   @Test func routesCacheActionsToTheirProjectAndDockerToDocker() {
@@ -64,12 +64,13 @@ struct StorageGuidanceTests {
         contentBytes: nil, nodeOrigin: nil, projectRootPath: nil, dependencyInstalledAt: nil,
         activeProcesses: nil)
     }
-    #expect(StorageGuidance.read(item(.ready)).reason.contains("checks passed"))
+    #expect(StorageGuidance.read(item(.ready)).reason.contains("Can be rebuilt"))
     #expect(
-      StorageGuidance.read(item(.blocked("Project is in use"))).reason == "Kept · Project is in use"
+      StorageGuidance.read(item(.blocked("Project is in use"))).reason == "Kept: Project is in use"
     )
     #expect(
-      !StorageGuidance.read("/Volumes/harddrive/app/node_modules").reason.contains("checks passed"))
+      !StorageGuidance.read("/Volumes/harddrive/app/node_modules").reason.contains("Can be rebuilt")
+    )
   }
 
   @Test func selectedLocationScanFindsRebuildableDataWithoutScanningHome() throws {

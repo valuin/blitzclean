@@ -102,12 +102,12 @@ enum RecoveryOutcome: Equatable, Sendable {
   var title: String {
     switch self {
     case .alreadyRunning: "Running"
-    case .revived: "Revived"
+    case .revived: "Unfrozen"
     case .notResponding: "Not responding"
     case .stillStopped: "Still stopped"
     case .crashed: "Crashed"
     case .quit: "Quit"
-    case .failed: "Couldn't revive"
+    case .failed: "Couldn't unfreeze"
     }
   }
 
@@ -169,7 +169,7 @@ enum RecoverySafety {
 
   static func refusal(_ input: Input) -> String? {
     guard input.expected.processID > 1, input.expected.processID != input.ownProcessID else {
-      return "\(AppBrand.name) and system processes cannot be revived."
+      return "\(AppBrand.name) and system processes cannot be unfrozen."
     }
     guard let current = input.current, let process = input.process, !process.exited else {
       return "This app has exited."
@@ -179,14 +179,14 @@ enum RecoverySafety {
       current.bundleURL == input.expected.bundleURL,
       current.bundleIdentifier == input.expected.bundleIdentifier,
       let launch = current.launchDate, launch == input.expected.launchDate
-    else { return "The app restarted. Check again before reviving it." }
+    else { return "The app restarted. Check again before unfreezing it." }
     guard process.owner == input.ownUserID else {
-      return "Only apps owned by your macOS user can be revived."
+      return "Only apps owned by your macOS user can be unfrozen."
     }
     guard
       RecoveryAppPolicy.permitsResume(
         .init(bundleIdentifier: current.bundleIdentifier, bundleURL: current.bundleURL))
-    else { return "macOS core services and \(AppBrand.name) cannot be revived." }
+    else { return "macOS core services and \(AppBrand.name) cannot be unfrozen." }
     return nil
   }
 }
@@ -364,7 +364,7 @@ struct NativeAppRecoveryDriver: AppRecoveryDriver {
       _ = try validate(target)
       guard Darwin.kill(target.app.processID, SIGCONT) == 0 else {
         throw RecoveryFailure(
-          message: "macOS refused to revive it: \(String(cString: strerror(errno))).")
+          message: "macOS refused to unfreeze it: \(String(cString: strerror(errno))).")
       }
     }
   }

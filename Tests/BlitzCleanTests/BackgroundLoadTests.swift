@@ -42,7 +42,7 @@ struct BackgroundLoadTests {
       .init(
         service: service((false, 900)), state: .init(processID: nil, status: 127), memory: 0))
     #expect(finding?.kind == .failingJob)
-    #expect(finding?.detail.contains("every 15 min · command not found") == true)
+    #expect(finding?.detail.contains("every 15 min: command not found") == true)
   }
 
   @Test func toolKeysNameTheToolPastLaunchersAndFlags() {

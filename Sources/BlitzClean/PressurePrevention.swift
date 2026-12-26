@@ -89,12 +89,12 @@ struct PressureEvaluator {
       bottleneck = (.normal, .none, "Capacity available", "")
     }
     let memoryMetrics =
-      "\(ByteText.compact(memory.available)) RAM available · \(ByteText.compact(swap)) swap"
+      "\(ByteText.compact(memory.available)) memory free, \(ByteText.compact(swap)) swap"
     return PressureAssessment(
       risk: bottleneck.0, limit: bottleneck.1, title: bottleneck.2,
       detail: bottleneck.1 == .disk
-        ? "\(disk.detail) · \(memoryMetrics)"
-        : "\(memoryMetrics) · \(ByteText.compact(input.disk.available)) disk free",
+        ? "\(disk.detail), \(memoryMetrics)"
+        : "\(memoryMetrics), \(ByteText.compact(input.disk.available)) disk free",
       action: bottleneck.3,
       date: memory.date)
   }

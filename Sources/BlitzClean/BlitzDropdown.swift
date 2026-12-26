@@ -88,13 +88,7 @@ struct BlitzConfirmation: View {
   var body: some View {
     let content = ConfirmationContent.parse(message)
     VStack(alignment: .leading, spacing: 14) {
-      HStack(alignment: .center, spacing: 12) {
-        BlitzIconTile(
-          symbol: BlitzActionLabel.symbol(confirmTitle) ?? "exclamationmark", tone: .critical,
-          size: 32)
-        Text(title).font(.system(size: 15, weight: .semibold))
-        Spacer(minLength: 0)
-      }
+      Text(title).font(BlitzType.headline).fixedSize(horizontal: false, vertical: true)
       if !content.items.isEmpty { itemList(content.items) }
       if !content.note.isEmpty {
         Text(content.note).font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
@@ -104,18 +98,20 @@ struct BlitzConfirmation: View {
         Spacer()
         Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
           .blitzButton(.secondary).controlSize(.large)
-        Button(role: .destructive, action: onConfirm) { BlitzActionLabel(title: confirmTitle) }
+        Button(confirmTitle, role: .destructive, action: onConfirm)
           .blitzButton(.destructive).controlSize(.large)
       }
     }
     .padding(20)
     .frame(maxWidth: 560, alignment: .leading)
-    .background(BlitzUI.menuFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    .background(
+      BlitzUI.menuFill, in: RoundedRectangle(cornerRadius: BlitzUI.cardRadius, style: .continuous)
+    )
     .overlay {
-      RoundedRectangle(cornerRadius: 14, style: .continuous)
+      RoundedRectangle(cornerRadius: BlitzUI.cardRadius, style: .continuous)
         .strokeBorder(Color.white.opacity(0.10), lineWidth: 1).allowsHitTesting(false)
     }
-    .shadow(color: .black.opacity(0.5), radius: 30, y: 12)
+    .shadow(color: .black.opacity(0.4), radius: 16, y: 6)
     .padding(16)
     .frame(maxWidth: .infinity)
     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -123,7 +119,7 @@ struct BlitzConfirmation: View {
 
   private func itemList(_ items: [ConfirmationContent.Item]) -> some View {
     let rows = VStack(spacing: 0) {
-      ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+      ForEach(Array(items.enumerated()), id: \.offset) { _, item in
         HStack(spacing: 12) {
           Text(item.name).font(BlitzType.callout).foregroundStyle(BlitzUI.supportingText)
             .lineLimit(1).truncationMode(.middle)
@@ -131,23 +127,15 @@ struct BlitzConfirmation: View {
           if let value = item.value {
             Text(value).font(BlitzType.numeric).foregroundStyle(BlitzUI.secondaryText)
           }
-        }.padding(.horizontal, 12).frame(height: 30)
-        if index < items.count - 1 { BlitzRowDivider(leading: 12) }
+        }.frame(height: 26)
       }
     }
     return Group {
       if items.count > 6 {
-        ScrollView { rows }.frame(height: 6 * 30)
+        ScrollView { rows }.frame(height: 6 * 26)
       } else {
         rows
       }
-    }
-    .background(
-      Color.white.opacity(0.03), in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-    )
-    .overlay {
-      RoundedRectangle(cornerRadius: 10, style: .continuous)
-        .strokeBorder(BlitzUI.separator, lineWidth: 1).allowsHitTesting(false)
     }
   }
 }

@@ -146,7 +146,7 @@ struct AIThreadsTests {
     #expect(Set(first?.processIDs ?? []) == [41, 42, 43, 44])
     #expect(first?.name == "Codex workers")
     #expect(first?.project == "web")
-    #expect(threads.first { $0.processIDs == [50] }?.name == "Codex · pnpm dev")
+    #expect(threads.first { $0.processIDs == [50] }?.name == "Codex: pnpm dev")
     #expect(!threads.contains { $0.processIDs.contains(40) })
   }
 

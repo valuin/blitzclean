@@ -186,7 +186,7 @@ struct BuildBrakeTests {
     #expect(tracker.paused(.init(process: tsc, date: now.addingTimeInterval(150))) == nil)
     tracker.ended(.init(label: tsc.label, date: now.addingTimeInterval(200)))
     let warning = tracker.paused(.init(process: tsc, date: now.addingTimeInterval(260)))
-    #expect(warning?.hasPrefix("Claude Code restarted tsc · blitzreels 2 times") == true)
+    #expect(warning?.hasPrefix("Claude Code restarted tsc in blitzreels 2 times") == true)
     tracker.ended(.init(label: tsc.label, date: now.addingTimeInterval(300)))
     #expect(tracker.paused(.init(process: tsc, date: now.addingTimeInterval(360))) == nil)
     tracker.ended(.init(label: tsc.label, date: now.addingTimeInterval(400)))

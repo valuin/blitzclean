@@ -139,9 +139,9 @@ enum NodeModulesResolver {
     case .npmCache:
       return "npx cache"
     case .vercelBuild:
-      return "Vercel builds · \(rootName(request.projectRootPath))"
+      return "Vercel builds in \(rootName(request.projectRootPath))"
     case .triggerBuild:
-      return "Trigger builds · \(rootName(request.projectRootPath))"
+      return "Trigger builds in \(rootName(request.projectRootPath))"
     case .project:
       guard let projectRootPath = request.projectRootPath else {
         return PathName.last(request.immediateProjectPath)
@@ -158,7 +158,7 @@ enum NodeModulesResolver {
       }
 
       let scope = String(request.immediateProjectPath.dropFirst(prefix.count))
-      return scope.isEmpty ? root : "\(root) · \(scope)"
+      return scope.isEmpty ? root : "\(root)/\(scope)"
     }
   }
 

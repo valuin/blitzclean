@@ -12,17 +12,22 @@ struct DriveContentsView: View {
   @State private var limit = 12
 
   private enum Tab: String, CaseIterable {
-    case categories = "Categories"
-    case growth = "What grew?"
-    case cleanup = "Review cleanup"
+    case categories = "File types"
+    case growth = "What grew"
+    case cleanup = "Duplicates and builds"
   }
   private var contents: DriveContents? { model.progress?.contents ?? model.report?.contents }
 
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        HStack {
+        HStack(alignment: .center, spacing: 12) {
           Button("All drives", systemImage: "chevron.left", action: back).blitzButton(.quiet)
+          Text(drive.name).font(BlitzType.headline)
+          if drive.usedBytes != nil {
+            Text("\(ByteText.capacity(drive.available)) free").font(BlitzType.callout)
+              .foregroundStyle(BlitzUI.secondaryText)
+          }
           Spacer()
           Button(model.scanning ? "Stop scan" : "Scan again") {
             if model.scanning {
@@ -33,26 +38,19 @@ struct DriveContentsView: View {
             }
           }.blitzButton(.secondary)
         }
-        HStack(alignment: .firstTextBaseline) {
-          Text(drive.name).font(BlitzType.largeTitle)
-          Spacer()
-          if let used = drive.usedBytes {
-            Text("\(ByteText.capacity(used)) used · \(ByteText.capacity(drive.available)) free")
-              .font(BlitzType.callout).foregroundStyle(BlitzUI.supportingText)
-          }
-        }
         BlitzSegmentedPicker(
           title: "Drive analysis", options: Tab.allCases, selection: $tab, label: { $0.rawValue }
         )
         .frame(maxWidth: 460)
         if model.scanning {
-          Text("Measuring · \((model.progress?.visited ?? 0).formatted()) files checked").font(
+          Text("Measuring, \((model.progress?.visited ?? 0).formatted()) files checked").font(
             BlitzType.caption)
           BlitzProgressBar(fraction: nil, height: 3)
         } else if let report = model.report {
           Text(
-            "Scanned \(report.reading.date.formatted(date: .abbreviated, time: .shortened)) · \(report.visited.formatted()) files"
-              + (report.unreadable > 0 ? " · \(report.unreadable) unreadable locations" : "")
+            "Measured \(report.reading.date.formatted(.relative(presentation: .named)))"
+              + (report.unreadable > 0
+                ? ". \(report.unreadable) folders could not be read." : "")
           )
           .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
         }
@@ -62,7 +60,7 @@ struct DriveContentsView: View {
         case .growth: growth
         case .cleanup:
           if model.scanning {
-            Text("Cleanup review will be ready when the scan finishes.").font(BlitzType.body)
+            Text("Ready when the scan finishes.").font(BlitzType.body)
           } else if let report = model.report {
             DriveCleanupReviewView(
               drive: drive, report: report, history: history, browse: browse,
@@ -78,12 +76,10 @@ struct DriveContentsView: View {
 
   @ViewBuilder private var categories: some View {
     if let category = selected, let contents {
-      Button("All categories", systemImage: "chevron.left") { selected = nil }.blitzButton(.quiet)
-      Text("\(category.rawValue) · \(ByteText.capacity(contents.bytes[category] ?? 0))")
+      Button("All file types", systemImage: "chevron.left") { selected = nil }.blitzButton(.quiet)
+      Text("\(category.rawValue), \(ByteText.capacity(contents.bytes[category] ?? 0))")
         .font(BlitzType.title)
       let files = contents.largest[category] ?? []
-      Text("Largest files · up to \(DriveContents.fileLimit) per category").font(BlitzType.caption)
-        .foregroundStyle(BlitzUI.secondaryText)
       LazyVStack(spacing: 0) {
         ForEach(files.prefix(limit)) { file in
           HStack(spacing: 12) {
@@ -97,10 +93,9 @@ struct DriveContentsView: View {
             Text(ByteText.capacity(file.bytes)).monospacedDigit()
             Button("Show in Finder") { Finder.reveal(file.path) }.blitzButton(.quiet)
           }.blitzRow()
-          BlitzRowDivider(leading: 0)
         }
         if files.count > limit { Button("Show more files") { limit += 20 }.blitzButton(.quiet) }
-      }.blitzTable()
+      }
     } else if let contents {
       let sorted = contents.bytes.sorted {
         $0.value == $1.value ? $0.key.rawValue < $1.key.rawValue : $0.value > $1.value
@@ -120,24 +115,24 @@ struct DriveContentsView: View {
               }
               GeometryReader { geo in
                 ZStack(alignment: .leading) {
-                  Capsule().fill(BlitzUI.quietFill)
-                  Capsule().fill(entry.key.color.gradient)
+                  Rectangle().fill(BlitzUI.quietFill)
+                  Rectangle().fill(BlitzUI.strongFill)
                     .frame(
                       width: geo.size.width * CGFloat(entry.value)
                         / CGFloat(max(1, sorted.first?.value ?? 1)))
                 }
-              }.frame(height: 8)
+              }.frame(height: 4)
             }.padding(12).contentShape(Rectangle())
           }.buttonStyle(.plain).blitzPointingHand()
             .accessibilityLabel("\(entry.key.rawValue), \(ByteText.capacity(entry.value))")
         }
-        if sorted.isEmpty { Text("No allocated files found yet.").font(BlitzType.body).padding(12) }
-      }.blitzTable()
+        if sorted.isEmpty { Text("No files found yet.").font(BlitzType.body).padding(12) }
+      }
       if !model.scanning, let used = drive.usedBytes {
         let measured = contents.bytes.values.reduce(0, +)
         if used > measured {
           Text(
-            "\(ByteText.capacity(used - measured)) outside measured files, including filesystem overhead and unreadable locations."
+            "\(ByteText.capacity(used - measured)) more is used by folders that could not be read and by the drive itself."
           )
           .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
         }
@@ -149,7 +144,7 @@ struct DriveContentsView: View {
 
   @ViewBuilder private var growth: some View {
     if let report = model.report, let prior = report.previous {
-      Text("Top-level folders since \(prior.date.formatted(date: .abbreviated, time: .shortened))")
+      Text("Grown since \(prior.date.formatted(date: .abbreviated, time: .shortened))")
         .font(BlitzType.section)
       let changes = report.reading.growth(since: prior)
       if changes.isEmpty {
@@ -164,10 +159,10 @@ struct DriveContentsView: View {
             browse(URL(fileURLWithPath: drive.path).appendingPathComponent(item.key).path)
           }
           .blitzButton(.secondary)
-        }.blitzCard(padding: 12)
+        }
       }
       if !report.reading.incomplete.union(prior.incomplete).isEmpty {
-        Text("Folders with incomplete measurements are excluded from this comparison.").font(
+        Text("Folders that could not be fully measured are left out.").font(
           BlitzType.caption)
       }
     } else {
@@ -177,22 +172,6 @@ struct DriveContentsView: View {
           : "Scan again after files change to see which folders grew."
       )
       .font(BlitzType.body)
-    }
-  }
-}
-
-extension DriveFileCategory {
-  fileprivate var color: Color {
-    switch self {
-    case .recordings: .mint
-    case .videos: .cyan
-    case .exports: .teal
-    case .photos: .pink
-    case .audio: .purple
-    case .applications: .blue
-    case .archives: .indigo
-    case .builds: .orange
-    case .other: .gray
     }
   }
 }

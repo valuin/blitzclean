@@ -85,11 +85,11 @@ enum DeveloperArtifactCleanup {
     let win = CleanupWin(
       id: UUID().uuidString, date: .now,
       title: artifact.kind == .worktree
-        ? "Removed worktree · \(artifact.name)" : "Removed dependencies · \(artifact.name)",
+        ? "Removed worktree \(artifact.name)" : "Deleted dependencies of \(artifact.name)",
       paths: [artifact.path], before: before, after: before.flatMap { CleanupVolume.read($0.path) })
     return .init(
       path: artifact.path, removed: true,
-      message: win.title + " · "
+      message: win.title + ". "
         + (win.measuredGain.map { ByteText.full($0) + " measured gain" }
           ?? "space measurement unavailable"),
       win: win)
@@ -153,12 +153,12 @@ enum DeveloperArtifactCleanup {
       return failed("Git could not remove this worktree. Refresh to check it.")
     }
     let win = CleanupWin(
-      id: UUID().uuidString, date: .now, title: "Removed worktree · \(artifact.name)",
+      id: UUID().uuidString, date: .now, title: "Removed worktree \(artifact.name)",
       paths: [artifact.path], before: before, after: before.flatMap { CleanupVolume.read($0.path) })
     return .init(
       path: artifact.path, removed: true,
-      message: win.title + " · branch kept"
-        + (win.measuredGain.map { " · " + ByteText.full($0) + " freed" } ?? ""),
+      message: win.title + ". Branch kept"
+        + (win.measuredGain.map { ". " + ByteText.full($0) + " freed" } ?? ""),
       win: win)
   }
 

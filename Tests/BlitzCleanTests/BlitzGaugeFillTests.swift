@@ -6,36 +6,6 @@ import Testing
 
 @MainActor
 struct BlitzGaugeFillTests {
-  private func arc(in view: NSView) throws -> CAShapeLayer {
-    let glow = try #require(view.layer?.sublayers?.first)
-    return try #require(glow.sublayers?.first?.mask as? CAShapeLayer)
-  }
-
-  private func ring(_ fraction: Double) -> BlitzRingArc {
-    .init(fraction: fraction, color: .white, lineWidth: 6)
-  }
-
-  @Test func ringEasesOnlyWhenTheShareChanges() throws {
-    let view = BlitzRingArcView()
-    let arc = try arc(in: view)
-    view.show(ring(0.4), animated: true)
-    #expect(arc.strokeEnd == 0.4)
-    #expect(arc.animation(forKey: "strokeEnd") != nil)
-
-    arc.removeAllAnimations()
-    view.show(ring(0.4), animated: true)
-    #expect(arc.animation(forKey: "strokeEnd") == nil)
-  }
-
-  @Test func ringJumpsWhenAnimationsAreDisabled() throws {
-    let view = BlitzRingArcView()
-    let arc = try arc(in: view)
-    view.show(ring(0.4), animated: true)
-    view.show(ring(0.7), animated: false)
-    #expect(arc.strokeEnd == 0.7)
-    #expect(arc.animation(forKey: "strokeEnd") == nil)
-  }
-
   @Test func meterEasesFromItsLastShare() throws {
     let view = BlitzMeterFillView()
     view.frame = CGRect(x: 0, y: 0, width: 100, height: 4)

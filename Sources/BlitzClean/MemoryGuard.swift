@@ -148,9 +148,9 @@ enum MemoryCandidateRanker {
         reason = "You marked this app as a closing candidate"
       } else if let lastActive = input.lastActive[app.policyKey] {
         let minutes = max(0, Int(input.date.timeIntervalSince(lastActive) / 60))
-        reason = "Last used \(minutes)m ago · check ongoing work"
+        reason = "Last used \(minutes)m ago. Check ongoing work"
       } else {
-        reason = "Activity unknown · check unsaved and ongoing work"
+        reason = "Activity unknown. Check unsaved and ongoing work"
       }
       return MemoryCandidate(
         app: app, policy: policy, reason: reason, protected: protected, growth: input.growth[app.id]

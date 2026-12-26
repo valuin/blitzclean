@@ -12,7 +12,7 @@ struct RestartReport: Codable, Equatable, Identifiable, Sendable {
     /// The project folder it ran in, from BlitzClean's own history; nil when that history had no match.
     var project: String?
 
-    var label: String { project.map { "\(name) · \($0)" } ?? name }
+    var label: String { project.map { "\(name) in \($0)" } ?? name }
   }
 
   let id: String
@@ -34,10 +34,14 @@ struct RestartReport: Codable, Equatable, Identifiable, Sendable {
   }
 
   var summary: String {
-    top.prefix(3).map { process in
-      let owner = process.startedBy.map { " (\($0))" } ?? ""
-      return "\(process.label) \(ByteText.compact(process.bytes))\(owner)"
+    let largest = top.prefix(3)
+    let owners = Set(largest.map(\.startedBy))
+    let shared = largest.count > 1 && owners.count == 1 ? owners.first ?? nil : nil
+    let list = largest.map { process in
+      let owner = shared == nil ? process.startedBy.map { ", from \($0)" } ?? "" : ""
+      return "\(process.label) (\(ByteText.compact(process.bytes))\(owner))"
     }.joined(separator: ", ")
+    return shared.map { "\(list), all started by \($0)" } ?? list
   }
 }
 

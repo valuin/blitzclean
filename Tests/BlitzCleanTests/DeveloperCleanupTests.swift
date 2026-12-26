@@ -63,7 +63,7 @@ struct DeveloperCleanupTests {
     #expect(context.lockfilePath == fixture.projectPath + "/pnpm-lock.yaml")
     #expect(
       context.displayName
-        == "\(fixture.projectURL.lastPathComponent) · packages/config"
+        == "\(fixture.projectURL.lastPathComponent)/packages/config"
     )
   }
 
@@ -85,7 +85,7 @@ struct DeveloperCleanupTests {
     #expect(context.cleanupTargetPath == fixture.projectPath + "/apps/web/.vercel/output")
     #expect(
       context.displayName
-        == "Vercel builds · \(fixture.projectURL.lastPathComponent)"
+        == "Vercel builds in \(fixture.projectURL.lastPathComponent)"
     )
   }
 

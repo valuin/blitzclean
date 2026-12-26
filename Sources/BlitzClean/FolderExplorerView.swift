@@ -40,8 +40,7 @@ struct FolderExplorerView: View {
             Text(
               model.isScanning
                 ? "Reading folder…"
-                : model.statusMessage?.contains("unreadable") == true
-                  || model.statusMessage == "This folder could not be read."
+                : model.statusMessage?.contains("could not be read") == true
                   ? "No readable items in this folder" : "This folder is empty"
             )
             .font(BlitzType.body).foregroundStyle(BlitzUI.secondaryText)
@@ -52,13 +51,12 @@ struct FolderExplorerView: View {
           }
           ForEach(entries.prefix(visibleCount)) { entry in
             entryRow((entry: entry, maximumBytes: maximumBytes))
-            BlitzRowDivider(leading: 58)
           }
           if entries.count > visibleCount {
-            Button("Show more · \(entries.count.formatted()) items") { visibleCount += 200 }
+            Button("Show 200 more of \(entries.count.formatted())") { visibleCount += 200 }
               .blitzButton(.quiet).padding(12)
           }
-        }.blitzTable().padding(.horizontal, BlitzUI.pagePadding).padding(.bottom, 16)
+        }.padding(.horizontal, 8).padding(.bottom, 16)
       }
       VStack(spacing: 8) {
         if let inspectedFile {
@@ -87,7 +85,7 @@ struct FolderExplorerView: View {
           .blitzButton(.secondary).disabled(selected.isEmpty || model.isTrashing)
         }
       }.padding(.horizontal, BlitzUI.pagePadding).padding(.vertical, 12).background(
-        BlitzUI.panelBackground)
+        BlitzUI.canvasBackground)
     }
     .task { model.loadIfNeeded() }
     .onChange(of: model.path) {
@@ -113,7 +111,7 @@ struct FolderExplorerView: View {
             + (deletesPermanently
               ? "\n\(size) is deleted now, including everything inside folders. This cannot be undone."
                 + ownership
-              : "\nFolders include all their contents. Restore from Trash if needed; empty it to reclaim space."),
+              : "\nThe space is freed when you empty the Trash."),
           confirmTitle: deletesPermanently ? "Delete \(size)" : "Move to Trash",
           onConfirm: {
             model.remove(.init(items: pendingTrash, permanently: deletesPermanently))
@@ -135,10 +133,10 @@ struct FolderExplorerView: View {
       HStack(spacing: 8) {
         Button("Back", systemImage: "chevron.left") { model.goBack() }
           .blitzButton(.quiet).disabled(model.backPaths.isEmpty)
-          .help("Return to the previous folder in BlitzClean")
+          .help("Return to the previous folder")
         if !model.forwardPaths.isEmpty {
           Button("Forward", systemImage: "chevron.right") { model.goForward() }
-            .blitzButton(.quiet).help("Return to the next folder in BlitzClean")
+            .blitzButton(.quiet).help("Return to the next folder")
         }
         ScrollView(.horizontal, showsIndicators: false) {
           HStack(spacing: 2) {
@@ -149,7 +147,7 @@ struct FolderExplorerView: View {
               }
               Button(crumb.title) { model.open(crumb.path) }
                 .blitzButton(.quiet).controlSize(.small).fixedSize()
-                .help("Open \(crumb.title) in BlitzClean")
+                .help("Open \(crumb.title)")
             }
           }
         }
@@ -171,21 +169,20 @@ struct FolderExplorerView: View {
       }
       if SimulatorDeviceService.isDevicePath(model.path) {
         HStack {
-          Text("Delete simulated devices with Apple’s tools.")
+          Text("Delete simulator devices from Clean up instead.")
             .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText)
           Spacer()
-          Button("Manage devices", action: onManageSimulators).blitzButton(.secondary)
+          Button("Open Clean up", action: onManageSimulators).blitzButton(.secondary)
         }
       }
       HStack(spacing: 6) {
         if model.isScanning {
           ProgressView().controlSize(.mini)
-          Text("Measuring sizes · \(model.visited.formatted()) files checked")
+          Text("Measuring, \(model.visited.formatted()) files checked")
         } else if let date = model.scannedAt {
           Text("Sizes from \(date.formatted(date: .omitted, time: .shortened))")
         }
         if let message = model.statusMessage {
-          Text("·")
           Text(message).lineLimit(1).truncationMode(.tail).help(message)
             .textSelection(.enabled)
         }
@@ -211,19 +208,21 @@ struct FolderExplorerView: View {
           }
         )
       ).toggleStyle(BlitzCheckboxStyle(showsLabel: false))
-        .frame(width: 44, height: 34).disabled(selectable.isEmpty || model.isTrashing)
+        .padding(.leading, 12).frame(width: 46, height: 34).disabled(
+          selectable.isEmpty || model.isTrashing)
       Button(largestFirst ? "Name" : "Name ↑") { largestFirst = false }
         .blitzButton(.quiet).controlSize(.small)
       Spacer()
-      Button(largestFirst ? "Size on disk ↓" : "Size on disk") { largestFirst = true }
+      Button(largestFirst ? "Size ↓" : "Size") { largestFirst = true }
         .blitzButton(.quiet).controlSize(.small)
         .padding(.trailing, 28)
-    }.padding(.horizontal, BlitzUI.pagePadding)
+    }.padding(.horizontal, 8)
   }
 
   private func entryRow(_ input: (entry: FolderEntry, maximumBytes: UInt64)) -> some View {
     let entry = input.entry
     let guidance = StorageGuidance.read(entry.path)
+    let protection = RemovalGate.protection(entry.path)
     return HStack(spacing: 0) {
       Toggle(
         "Select \(entry.name)",
@@ -234,7 +233,8 @@ struct FolderExplorerView: View {
           }
         )
       ).toggleStyle(BlitzCheckboxStyle(showsLabel: false))
-        .frame(width: 44, height: 52)
+        .padding(.leading, 12).frame(width: 46, height: 44)
+        .help(protection ?? "")
         .disabled(!model.canTrash(entry) || model.isTrashing)
       Button {
         if entry.isDirectory {
@@ -252,20 +252,24 @@ struct FolderExplorerView: View {
       } label: {
         HStack(spacing: 12) {
           ApplicationIcon(
-            source: .storage(entry.path), size: 26,
+            source: .storage(entry.path), size: 24,
             fallback: entry.isDirectory ? "folder.fill" : "doc")
           VStack(alignment: .leading, spacing: 3) {
-            Text(entry.name).font(BlitzType.rowTitle).lineLimit(1).truncationMode(.middle)
-            Text(RemovalGate.protection(entry.path) ?? guidance.caption(entry.path))
-              .font(BlitzType.caption).foregroundStyle(BlitzUI.secondaryText).lineLimit(2)
+            Text(entry.name).font(BlitzType.callout).lineLimit(1).truncationMode(.middle)
+            // Ordinary files need no note, and a protected folder says why on its checkbox.
+            if protection == nil, guidance.kind != .review {
+              Text(guidance.caption(entry.path)).font(BlitzType.caption).foregroundStyle(
+                BlitzUI.secondaryText
+              ).lineLimit(2)
+            }
           }.frame(maxWidth: .infinity, alignment: .leading)
           GeometryReader { geometry in
             let fraction =
               input.maximumBytes == 0
               ? 0 : min(1, Double(entry.bytes ?? 0) / Double(input.maximumBytes))
-            Capsule().fill(BlitzUI.mint.opacity(0.1))
+            Rectangle().fill(BlitzUI.quietFill)
               .overlay(alignment: .leading) {
-                Capsule().fill(BlitzUI.mint.opacity(0.65))
+                Rectangle().fill(BlitzUI.strongStroke)
                   .frame(width: geometry.size.width * fraction)
               }
           }.frame(width: 84, height: 4).allowsHitTesting(false).accessibilityHidden(true)
@@ -281,7 +285,7 @@ struct FolderExplorerView: View {
           Image(systemName: entry.isDirectory ? "chevron.right" : "doc.text")
             .font(.system(size: 11)).foregroundStyle(BlitzUI.secondaryText).frame(width: 16)
         }.padding(.leading, 4).padding(.trailing, 16)
-          .frame(minHeight: 52).contentShape(Rectangle())
+          .frame(minHeight: 44).contentShape(Rectangle())
       }.buttonStyle(BlitzRowButtonStyle()).disabled(model.isTrashing)
         .accessibilityLabel(entry.isDirectory ? "Open \(entry.name)" : "Select \(entry.name)")
         .help(entry.isDirectory ? "Open folder" : entry.path)
@@ -291,7 +295,7 @@ struct FolderExplorerView: View {
       if entry.isDirectory { Button("Open folder") { model.open(entry.path) } }
       Button("Show in Finder") { model.reveal(entry) }
       if let focus = guidance.cleanup {
-        Button("Review cleanup") { onCleanup(.init(focus: focus, path: entry.path)) }
+        Button("Show in Clean up") { onCleanup(.init(focus: focus, path: entry.path)) }
       }
       if model.canTrash(entry) {
         Button("Move to Trash…") { review(.init(items: [entry], permanently: false)) }

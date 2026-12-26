@@ -113,7 +113,7 @@ struct MenuBarHealthLabel: View {
       }
     }
     .onReceive(NotificationCenter.default.publisher(for: .openMemoryRescue)) { _ in
-      navigation.page = .memory
+      navigation.page = .apps
       openWindow.dashboard()
     }
     .onReceive(NotificationCenter.default.publisher(for: .openProjects)) { _ in
@@ -124,7 +124,7 @@ struct MenuBarHealthLabel: View {
       openWindow.dashboard()
     }
     .onReceive(NotificationCenter.default.publisher(for: .openAppRecovery)) { _ in
-      navigation.page = .recovery
+      navigation.page = .apps
       openWindow.dashboard()
     }
     .onReceive(NotificationCenter.default.publisher(for: .openStorageReview)) { _ in
@@ -325,8 +325,8 @@ struct MenuBarDisplayControls: View {
         .frame(maxWidth: 360)
         .help("Available memory includes memory macOS can reclaim for apps.")
       }
-      Toggle("Disk free", isOn: $showDisk).disabled(showDisk && shown == 1)
-      Toggle("Status colors", isOn: $showHealth).disabled(shown == 0)
+      Toggle("Storage", isOn: $showDisk).disabled(showDisk && shown == 1)
+      Toggle("Color values that need attention", isOn: $showHealth).disabled(shown == 0)
     }.toggleStyle(BlitzSwitchStyle())
       .help(shown == 1 ? "Keep at least one value in the menu bar." : "")
   }
