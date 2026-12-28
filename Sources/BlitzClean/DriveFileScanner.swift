@@ -125,7 +125,93 @@ enum DriveFileScanner {
     let progress: @Sendable (DriveScanProgress) -> Void
   }
 
-  static func scan(_ request: Request) -> DriveScanProgress {
+  /// Owns the open FTS handles. Each batch copies the values that remain useful after
+  /// the next fts_read. Visit roots in the same order on every turn so that the first
+  /// path to a hard-linked file continues to own its allocation.
+  private actor Reader {
+    struct Batch: Sendable {
+      enum Entry: Sendable {
+        case file(ReviewFile, counted: UInt64)
+        case unreadable(String)
+      }
+
+      let root: String
+      let entries: [Entry]
+      let lastPath: String?
+      let failed: Bool
+      let endOfRound: Bool
+    }
+
+    let unavailable: [String]
+    private static let batchSize = 2_048
+    private var walkers: [FileTree] = []
+    private var index = 0
+    private let ledger = HardLinkLedger()
+    private let firmlinks = Set(
+      (try? String(contentsOfFile: "/usr/share/firmlinks", encoding: .utf8))?
+        .split(separator: "\n").compactMap { $0.split(separator: "\t").first.map(String.init) }
+        ?? [])
+
+    init(_ requested: [String]) {
+      var errors: [String] = []
+      var roots = Set<String>()
+      let paths = requested.flatMap { $0 == "/" ? ["/", "/System/Volumes/Data"] : [$0] }
+      for root in paths {
+        guard let path = ReviewFile.canonicalPath(root) else {
+          errors.append(root)
+          continue
+        }
+        guard roots.insert(path).inserted else { continue }
+        if let walker = FileTree(.init(path: path, needsMetadata: true)) {
+          walkers.append(walker)
+        } else {
+          errors.append(path)
+        }
+      }
+      unavailable = errors
+    }
+
+    func read() -> Batch? {
+      guard !walkers.isEmpty, !Task.isCancelled else { return nil }
+      let walker = walkers[index]
+      var entries: [Batch.Entry] = []
+      entries.reserveCapacity(Self.batchSize)
+      var lastPath: String?
+      for _ in 0..<Self.batchSize {
+        guard !Task.isCancelled, let entry = walker.next() else { break }
+        let path = entry.path
+        lastPath = path
+        switch entry.kind {
+        case .directory:
+          if (walker.root == "/" && (firmlinks.contains(path) || path == "/System/Volumes"))
+            || (walker.root == "/System/Volumes/Data" && path == "/System/Volumes/Data/Volumes")
+          {
+            walker.skip(entry)
+          }
+        case .file:
+          if let metadata = entry.metadata {
+            let file = ReviewFile.from(path: path, metadata: metadata)
+            entries.append(.file(file, counted: ledger.bytes(metadata) ?? 0))
+          }
+        case .unreadable, .unreadableDirectory:
+          entries.append(.unreadable(path))
+        case .directoryEnd, .other:
+          break
+        }
+      }
+      if walker.finished {
+        walkers.remove(at: index)
+      } else {
+        index += 1
+      }
+      if index == walkers.count { index = 0 }
+      return Batch(
+        root: walker.root, entries: entries, lastPath: lastPath, failed: !walker.completed,
+        endOfRound: index == 0)
+    }
+  }
+
+  static func scan(_ request: Request) async -> DriveScanProgress {
     let start = Date.now
     var lastPublish = Date.distantPast
     var heap = LargestFileHeap(capacity: request.resultLimit)
@@ -133,35 +219,11 @@ enum DriveFileScanner {
     var largest: [DriveFileCategory: LargestFileHeap] = [:]
     var folderBytes: [String: UInt64] = [:]
     var visited = 0
-    var unreadable = 0
-    var errors: [String] = []
+    let reader = Reader(request.roots)
+    var unreadable = reader.unavailable.count
+    if unreadable > 0 { composition.incompleteFolders.insert("/") }
+    var errors = Array(reader.unavailable.prefix(20))
     var currentPath = ""
-    var walkers: [FileTree] = []
-    let ledger = HardLinkLedger()
-    var roots = Set<String>()
-    let firmlinks = Set(
-      (try? String(contentsOfFile: "/usr/share/firmlinks", encoding: .utf8))?
-        .split(separator: "\n").compactMap { $0.split(separator: "\t").first.map(String.init) }
-        ?? [])
-    let requestedRoots = request.roots.flatMap {
-      $0 == "/" ? ["/", "/System/Volumes/Data"] : [$0]
-    }
-    for root in requestedRoots {
-      guard let path = ReviewFile.canonicalPath(root) else {
-        unreadable += 1
-        composition.incompleteFolders.insert("/")
-        if errors.count < 20 { errors.append(root) }
-        continue
-      }
-      guard roots.insert(path).inserted else { continue }
-      if let walker = FileTree(.init(path: path, needsMetadata: true)) {
-        walkers.append(walker)
-      } else {
-        unreadable += 1
-        composition.incompleteFolders.insert("/")
-        if errors.count < 20 { errors.append(path) }
-      }
-    }
     func snapshot(_ complete: Bool) -> DriveScanProgress {
       if request.categorize { composition.largest = largest.mapValues(\.sorted) }
       return DriveScanProgress(
@@ -170,49 +232,38 @@ enum DriveFileScanner {
         contents: request.categorize ? composition : nil,
         elapsed: Date.now.timeIntervalSince(start))
     }
-    while !walkers.isEmpty && !Task.isCancelled {
-      for walker in walkers {
-        for _ in 0..<2_048 {
-          guard !Task.isCancelled, let entry = walker.next() else { break }
-          currentPath = entry.path
-          if entry.kind == .directory,
-            (walker.root == "/"
-              && (firmlinks.contains(currentPath) || currentPath == "/System/Volumes"))
-              || (walker.root == "/System/Volumes/Data"
-                && currentPath == "/System/Volumes/Data/Volumes")
-          {
-            walker.skip(entry)
-            continue
-          }
-          if entry.kind == .unreadable || entry.kind == .unreadableDirectory {
-            unreadable += 1
-            if request.categorize {
-              composition.markUnreadable((path: currentPath, root: walker.root))
-            }
-            if errors.count < 20 { errors.append(currentPath) }
-          }
-          guard entry.kind == .file, let metadata = entry.metadata else { continue }
+    // At most one batch waits ahead of the reducer. Only consumed entries reach progress.
+    var next = await reader.read()
+    while let batch = next, !Task.isCancelled {
+      async let following = reader.read()
+      var classifier = DriveFileCategory.Classifier()
+      let root = batch.root == "/" ? "" : batch.root
+      let prefix = root + "/"
+      let offset = root.count + 1
+      for entry in batch.entries {
+        if Task.isCancelled { break }
+        switch entry {
+        case .unreadable(let path):
+          currentPath = path
+          unreadable += 1
+          if request.categorize { composition.markUnreadable((path: path, root: batch.root)) }
+          if errors.count < 20 { errors.append(path) }
+        case .file(let file, let counted):
+          currentPath = file.path
           visited += 1
-          let bytes = AllocatedSize.of(metadata)
-          let counted = ledger.bytes(metadata) ?? 0
-          let relative = currentPath.dropFirst(walker.root == "/" ? 1 : walker.root.count + 1)
+          let relative = currentPath.dropFirst(offset)
           if let separator = relative.firstIndex(of: "/") {
-            var child = (walker.root == "/" ? "" : walker.root) + "/" + relative[..<separator]
+            var child = prefix + relative[..<separator]
             if request.roots == ["/"], child.hasPrefix("/System/Volumes/Data/") {
               child = String(child.dropFirst("/System/Volumes/Data".count))
             }
             folderBytes[child, default: 0] += counted
           }
-          guard bytes >= request.minimumBytes else { continue }
-          let file = ReviewFile(
-            path: currentPath, bytes: bytes,
-            modifiedAt: Date(timeIntervalSince1970: Double(metadata.st_mtimespec.tv_sec)),
-            device: metadata.st_dev, inode: metadata.st_ino, logicalBytes: metadata.st_size,
-            modifiedNanoseconds: Int64(metadata.st_mtimespec.tv_nsec))
+          guard file.bytes >= request.minimumBytes else { continue }
           if request.categorize, counted > 0 {
-            let category = DriveFileCategory.classify(relative)
+            let (category, buildFolder) = classifier.classify(relative)
             composition.bytes[category, default: 0] += counted
-            if category == .builds, let folder = DriveFileCategory.buildFolder(file.path) {
+            if let folder = buildFolder {
               composition.buildFolders[folder, default: 0] += counted
             }
             largest[category, default: LargestFileHeap(capacity: DriveContents.fileLimit)].insert(
@@ -221,15 +272,16 @@ enum DriveFileScanner {
           heap.insert(file)
         }
       }
-      for walker in walkers where walker.finished && !walker.completed {
+      if !Task.isCancelled, let last = batch.lastPath { currentPath = last }
+      if batch.failed {
         unreadable += 1
         composition.incompleteFolders.insert("/")
       }
-      walkers.removeAll(where: \.finished)
-      if Date.now.timeIntervalSince(lastPublish) >= 0.75 {
+      if batch.endOfRound, Date.now.timeIntervalSince(lastPublish) >= 0.75 {
         request.progress(snapshot(false))
         lastPublish = .now
       }
+      next = await following
     }
     let result = snapshot(!Task.isCancelled)
     request.progress(result)

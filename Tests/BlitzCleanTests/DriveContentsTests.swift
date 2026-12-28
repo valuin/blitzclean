@@ -4,7 +4,47 @@ import Testing
 @testable import BlitzClean
 
 struct DriveContentsTests {
-  @Test func categoriesMeasureEveryAllocatedFileAndCountHardLinksOnce() throws {
+  @Test func folderRulesKeepPrecedenceWithoutReusingThePreviousFilename() {
+    var classifier = DriveFileCategory.Classifier()
+    let root = "/Volumes/Work/"
+    for (path, expected) in [
+      ("Captures/clip.MOV...", DriveFileCategory.recordings), ("Captures/music.wav", .audio),
+      ("Captures/Exports/movie.mp4", .exports), ("Captures/Exports/.NEXT/file", .builds),
+      ("Captures/Exports/.NEXT/Tool.APP/a.mp4", .applications),
+      ("Clip source takes/clip.mxf", .recordings), ("Exports-old/clip.mp4", .videos),
+      ("photo.jpeg", .photos), ("Exports/\u{301}movie.mp4", .videos),
+      ("Exports/movie.mp4", .exports), ("Exports", .other),
+    ] {
+      let result = classifier.classify((root + path).dropFirst(root.count))
+      #expect(result.category == expected)
+      #expect(result.buildFolder == (expected == .builds ? root + "Captures/Exports/.NEXT" : nil))
+    }
+  }
+
+  @Test func buildTotalsUseTheFirstAbsoluteBuildFolderOnlyForRelativeBuilds() {
+    var classifier = DriveFileCategory.Classifier()
+    let root = "/Work/.build/nested/"
+    let image = classifier.classify((root + "logo.png").dropFirst(root.count))
+    #expect(image.category == .photos)
+    #expect(image.buildFolder == nil)
+    let build = classifier.classify((root + "node_modules/package/code").dropFirst(root.count))
+    #expect(build.buildFolder == "/Work/.build")
+  }
+
+  @Test func aBuildFilenameNeverSuppliesTheFolderForItsSibling() {
+    var classifier = DriveFileCategory.Classifier()
+    let root = "/Work/"
+    // The leading combining mark joins the slash when the root is dropped. The relative
+    // path starts with node_modules, but the absolute path has no such component.
+    let directory = root + "\u{301}node_modules/"
+    let first = classifier.classify((directory + ".build").dropFirst(root.count))
+    let sibling = classifier.classify((directory + "index.js").dropFirst(root.count))
+    #expect(first.buildFolder == directory + ".build")
+    #expect(sibling.category == .builds)
+    #expect(sibling.buildFolder == nil)
+  }
+
+  @Test func categoriesMeasureEveryAllocatedFileAndCountHardLinksOnce() async throws {
     let root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
       .appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -23,7 +63,7 @@ struct DriveContentsTests {
     try FileManager.default.linkItem(
       at: root.appendingPathComponent("Exports/clip.mov"),
       to: root.appendingPathComponent("Exports/copy.mov"))
-    let scan = DriveFileScanner.scan(
+    let scan = await DriveFileScanner.scan(
       .init(
         roots: [root.path], minimumBytes: 0, resultLimit: 0, categorize: true, progress: { _ in }))
     let contents = try #require(scan.contents)

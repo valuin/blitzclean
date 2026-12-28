@@ -235,7 +235,7 @@ struct BuildWatch {
       {
         backgrounded[key] = identity
       }
-      guard let footprint = ProcessFootprint.bytes(row.pid) else { continue }
+      guard let footprint = ProcessUsage.read(row.pid)?.footprint else { continue }
       var history = samples[key, default: []]
       history.append((date, footprint))
       history.removeAll { date.timeIntervalSince($0.date) > 12 }

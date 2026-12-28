@@ -11,16 +11,68 @@ enum DriveFileCategory: String, Codable, CaseIterable, Sendable {
   case archives = "Archives and installers"
   case other = "Other files"
 
-  static func classify(_ relative: Substring) -> Self {
-    let path = "/" + relative.lowercased()
-    if path.contains(".app/") { return .applications }
-    if buildComponents.contains(where: { path.contains("/" + $0 + "/") }) { return .builds }
-    if ["/exports/", "/export/", "/renders/"].contains(where: path.contains) { return .exports }
-    let ext = relative.split(separator: "/").last?.split(separator: ".").last?.lowercased() ?? ""
+  /// Consecutive files in a walk usually share a parent. Only that parent's rules and
+  /// first build folder are reusable. The filename still decides the media type.
+  struct Classifier {
+    private var directory: Substring = ""
+    private var folder = Folder.regular
+
+    /// The slice starts below the scan root. Its base retains the full path for build totals.
+    mutating func classify(_ relative: Substring) -> (
+      category: DriveFileCategory, buildFolder: String?
+    ) {
+      let name =
+        relative.lastIndex(of: "/").map { relative.index(after: $0) } ?? relative.startIndex
+      let parent = relative.base[..<name]
+      if !directory.utf8.elementsEqual(parent.utf8) {
+        directory = parent
+        folder = Folder(relative[..<name])
+      }
+      switch folder {
+      case .application: return (.applications, nil)
+      case .build(let root):
+        // A combining mark can join the root separator. In that case only the relative
+        // path matches a build folder, so the absolute match may depend on the filename.
+        return (.builds, root ?? buildFolder(relative.base[...]))
+      case .exports: return (.exports, nil)
+      case .regular, .recordings:
+        let ext = relative[name...].split(separator: ".").last?.lowercased() ?? ""
+        return (fileCategory(ext, in: folder), nil)
+      }
+    }
+  }
+
+  private enum Folder {
+    case regular, recordings, application, exports
+    case build(String?)
+
+    init(_ parent: Substring) {
+      let lower = parent.lowercased()
+      if lower.contains(".app/") {
+        self = .application
+        return
+      }
+      let parts = lower.split(separator: "/")
+      if parts.contains(where: { buildComponents.contains(String($0)) }) {
+        self = .build(buildFolder(parent.base[..<parent.endIndex]))
+      } else if parts.contains(where: { $0 == "exports" || $0 == "export" || $0 == "renders" }) {
+        self = .exports
+      } else if parts.contains(where: {
+        $0 == "recordings" || $0 == "captures" || $0 == "dcim"
+          || $0 == "screen recordings" || $0.hasSuffix(" source takes")
+      }) {
+        self = .recordings
+      } else {
+        self = .regular
+      }
+    }
+  }
+
+  private static func fileCategory(_ ext: String, in folder: Folder) -> Self {
     switch ext {
     case "mp4", "mov", "m4v", "mkv", "avi", "mts", "mxf", "webm":
-      return ["/recordings/", "/captures/", "/dcim/", " source takes/", "/screen recordings/"]
-        .contains(where: path.contains) ? .recordings : .videos
+      if case .recordings = folder { return .recordings }
+      return .videos
     case "jpg", "jpeg", "heif", "heic", "png", "gif", "webp", "tiff", "dng", "cr3", "arw":
       return .photos
     case "wav", "aiff", "mp3", "m4a", "flac", "aac": return .audio
@@ -29,9 +81,11 @@ enum DriveFileCategory: String, Codable, CaseIterable, Sendable {
     }
   }
 
-  static let buildComponents = ["node_modules", ".next", ".build", "deriveddata", "_cacache"]
+  private static let buildComponents = [
+    "node_modules", ".next", ".build", "deriveddata", "_cacache",
+  ]
 
-  static func buildFolder(_ path: String) -> String? {
+  private static func buildFolder(_ path: Substring) -> String? {
     let parts = path.split(separator: "/")
     guard let end = parts.firstIndex(where: { buildComponents.contains($0.lowercased()) }) else {
       return nil
@@ -177,7 +231,7 @@ final class DriveContentsModel: ObservableObject {
     scanning = true
     message = nil
     let task = Task.detached(priority: .utility) { [weak self] in
-      DriveFileScanner.scan(
+      await DriveFileScanner.scan(
         .init(
           roots: [drive.path], minimumBytes: 0, resultLimit: 0, categorize: true,
           progress: { [weak self] snapshot in

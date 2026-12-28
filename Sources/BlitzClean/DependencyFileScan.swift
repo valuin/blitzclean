@@ -52,22 +52,23 @@ enum DependencyFileScan {
     for root in Set(roots.map { URL(fileURLWithPath: $0).standardizedFileURL.path }).sorted() {
       if !uniqueRoots.contains(where: { root.hasPrefix($0 + "/") }) { uniqueRoots.append(root) }
     }
-    let roots = uniqueRoots
     let output = DiscoveredPaths()
-    DispatchQueue.concurrentPerform(iterations: min(2, roots.count)) { worker in
-      for index in stride(from: worker, to: roots.count, by: 2) {
-        guard let tree = FileTree(.init(path: roots[index], needsMetadata: false)) else {
-          continue
-        }
-        while let entry = tree.next() {
-          guard entry.kind == .directory else { continue }
-          let name = entry.name
-          if name == "node_modules" {
-            output.insert(entry.path)
-            tree.skip(entry)
-          } else if entry.level > 0, generatedDirectories.contains(name) {
-            tree.skip(entry)
-          }
+    let queue = ScanQueue<(path: String, device: dev_t?)>(uniqueRoots.map { ($0, nil) })
+    queue.drain(workers: 2) { path, device in
+      // A subtree handed to an idle reader starts a new walk. Keep the original volume limit.
+      guard let folder = FileIdentity.read(path), device == nil || folder.device == device,
+        let tree = FileTree(.init(path: path, needsMetadata: false))
+      else { return }
+      while let entry = tree.next() {
+        guard entry.kind == .directory else { continue }
+        let name = entry.name
+        if name == "node_modules" {
+          output.insert(entry.path)
+          tree.skip(entry)
+        } else if entry.level > 0,
+          generatedDirectories.contains(name) || queue.offer((entry.path, folder.device))
+        {
+          tree.skip(entry)
         }
       }
     }

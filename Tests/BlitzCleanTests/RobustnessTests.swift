@@ -80,9 +80,9 @@ struct RobustnessTests {
   func claudeInstalledUnderApplicationSupportIsRecognised() throws {
     let record = RawProcessRecord(
       processID: 4_242, parentProcessID: 1, userID: 501, cpuPercent: 1, residentKilobytes: 1_024,
-      elapsed: "01:00", terminal: "ttys001",
-      arguments:
-        "/Users/me/Library/Application Support/Claude/claude-code/2.1.295/claude --session-id abc")
+      terminal: "ttys001",
+      command: .init(
+        "/Users/me/Library/Application Support/Claude/claude-code/2.1.295/claude --session-id abc"))
     let process = try #require(
       DevProcessClassifier.classify(
         .init(

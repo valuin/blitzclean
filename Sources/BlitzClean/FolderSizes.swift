@@ -201,7 +201,7 @@ final class FolderExplorerModel: ObservableObject {
   @Published private(set) var forwardPaths: [String] = []
 
   private let scanner = FolderSizeScanner()
-  private let scan: @Sendable (DriveFileScanner.Request) -> DriveScanProgress
+  private let scan: @Sendable (DriveFileScanner.Request) async -> DriveScanProgress
   private let cacheStore: FolderSizeCache
   private var cache: [String: FolderListing]
   private var scanTask: Task<Void, Never>?
@@ -213,7 +213,7 @@ final class FolderExplorerModel: ObservableObject {
   struct Configuration {
     let path: String
     let cacheStore: FolderSizeCache
-    let scan: @Sendable (DriveFileScanner.Request) -> DriveScanProgress
+    let scan: @Sendable (DriveFileScanner.Request) async -> DriveScanProgress
   }
 
   convenience init(path: String = "/") {
@@ -366,7 +366,7 @@ final class FolderExplorerModel: ObservableObject {
       selected.formIntersection(Set(entries.map(\.path)))
       pendingCount = entries.filter { $0.isDirectory && $0.bytes == nil }.count
       let worker = Task.detached(priority: .utility) { [weak self] in
-        scan(
+        await scan(
           .init(
             roots: [scanPath], minimumBytes: 0, resultLimit: 0,
             progress: { [weak self] progress in

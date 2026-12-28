@@ -249,7 +249,7 @@ struct NativeProcessMemoryScanner: Sendable {
         childrenByParent[parentProcessID, default: []].append(processID)
       }
 
-      if let footprint = footprint(processID) {
+      if let footprint = ProcessUsage.read(processID)?.footprint {
         footprintByProcess[processID] = footprint
       }
     }
@@ -294,24 +294,6 @@ struct NativeProcessMemoryScanner: Sendable {
     }
 
     return Int32(info.pbi_ppid)
-  }
-
-  private func footprint(_ processID: Int32) -> UInt64? {
-    var usage = rusage_info_v4()
-    let result = withUnsafeMutablePointer(to: &usage) { pointer in
-      proc_pid_rusage(
-        processID,
-        RUSAGE_INFO_V4,
-        UnsafeMutableRawPointer(pointer)
-          .assumingMemoryBound(to: Optional<UnsafeMutableRawPointer>.self)
-      )
-    }
-
-    guard result == 0 else {
-      return nil
-    }
-
-    return usage.ri_phys_footprint
   }
 }
 

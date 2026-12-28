@@ -36,7 +36,7 @@ struct DriveFileScannerTests {
     return url
   }
 
-  @Test func recursiveScanIncludesHiddenPackagesDependenciesAndMultipleRoots() throws {
+  @Test func recursiveScanIncludesHiddenPackagesDependenciesAndMultipleRoots() async throws {
     let root = try fixture()
     defer { try? FileManager.default.removeItem(at: root) }
     let names = [
@@ -51,7 +51,7 @@ struct DriveFileScannerTests {
     }
     try FileManager.default.createSymbolicLink(
       at: root.appendingPathComponent("first/loop"), withDestinationURL: root)
-    let result = DriveFileScanner.scan(
+    let result = await DriveFileScanner.scan(
       .init(
         roots: [
           root.appendingPathComponent("first").path, root.appendingPathComponent("second").path,
@@ -70,6 +70,35 @@ struct DriveFileScannerTests {
     for file in result.files { #expect(file.currentVersion?.matchesIdentity(file) == true) }
   }
 
+  @Test func firstRootOwnsTheSizeAndCategoryOfASharedFile() async throws {
+    let root = try fixture()
+    defer { try? FileManager.default.removeItem(at: root) }
+    let first = root.appendingPathComponent("first")
+    let second = root.appendingPathComponent("second")
+    let movie = first.appendingPathComponent("Exports/clip.mov")
+    let copy = second.appendingPathComponent("Recordings/clip.mov")
+    for file in [movie, copy] {
+      try FileManager.default.createDirectory(
+        at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    try Data(repeating: 1, count: 8_192).write(to: movie)
+    try FileManager.default.linkItem(at: movie, to: copy)
+    let orders: [([URL], URL, DriveFileCategory)] = [
+      ([first, second], movie, .exports), ([second, first], copy, .recordings),
+    ]
+    for (roots, file, category) in orders {
+      let expected = try #require(ReviewFile.read(file.path))
+      let result = await DriveFileScanner.scan(
+        .init(
+          roots: roots.map(\.path), minimumBytes: 0, resultLimit: 10, categorize: true,
+          progress: { _ in }))
+      #expect(result.complete && result.visited == 2)
+      #expect(result.files == [expected])
+      #expect(result.contents?.bytes == [category: expected.bytes])
+      #expect(result.folderBytes.values.reduce(0, +) == expected.bytes)
+    }
+  }
+
   @Test func boundedHeapKeepsLargestFilesInsteadOfFirstFiles() {
     var heap = LargestFileHeap(capacity: 5)
     for index in 0..<10_000 {
@@ -82,28 +111,29 @@ struct DriveFileScannerTests {
     #expect(heap.sorted.map(\.bytes) == [9_999, 9_998, 9_997, 9_996, 9_995])
   }
 
-  @Test func missingDriveReportsFailureAlongsideAccessibleResults() throws {
+  @Test func missingDriveReportsFailureAlongsideAccessibleResults() async throws {
     let root = try fixture()
     defer { try? FileManager.default.removeItem(at: root) }
     try Data(repeating: 1, count: 4_096).write(to: root.appendingPathComponent("file.mov"))
     let missing = root.appendingPathComponent("disconnected").path
-    let result = DriveFileScanner.scan(
+    let result = await DriveFileScanner.scan(
       .init(roots: [missing, root.path], minimumBytes: 0, resultLimit: 100, progress: { _ in }))
     #expect(result.files.count == 1)
     #expect(result.unreadable == 1)
     #expect(result.unreadablePaths == [missing])
   }
 
-  @Test func cancellationReturnsAlreadyFoundFiles() async throws {
+  @Test(arguments: [false, true])
+  func cancellationReturnsAlreadyFoundFiles(categorize: Bool) async throws {
     let root = try fixture()
     defer { try? FileManager.default.removeItem(at: root) }
     for index in 0..<3_000 {
       try Data([1]).write(to: root.appendingPathComponent("\(index).bin"))
     }
     let worker = Task.detached {
-      DriveFileScanner.scan(
+      await DriveFileScanner.scan(
         .init(
-          roots: [root.path], minimumBytes: 0, resultLimit: 5_000,
+          roots: [root.path], minimumBytes: 0, resultLimit: 5_000, categorize: categorize,
           progress: { _ in
             withUnsafeCurrentTask { $0?.cancel() }
           }))
@@ -114,6 +144,11 @@ struct DriveFileScannerTests {
     #expect(!complete)
     #expect(count > 0)
     #expect(count < 3_000)
+    if categorize {
+      #expect(result.contents?.bytes[.other] == result.files.reduce(0) { $0 + $1.bytes })
+    } else {
+      #expect(result.contents == nil)
+    }
   }
 
   @Test func legacyRequestsDecodeWithoutLosingFilters() throws {

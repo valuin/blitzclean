@@ -77,7 +77,7 @@ struct PressurePreventionTests {
     #expect(project.isRunning)
   }
 
-  @Test func childWorkersInTemporaryDirectoriesStayWithTheirProject() throws {
+  @Test func childWorkersInTemporaryDirectoriesStayWithTheirProject() async throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: root) }
@@ -96,8 +96,9 @@ struct PressurePreventionTests {
         directory: "/", memoryBytes: 30, cpuPercent: 0, isTool: false,
         executable: "/usr/local/bin/node"),
     ]
-    let projects = WorkspaceCatalog.projects(
-      .init(resources: resources, processes: [], preferences: []))
+    let input = WorkspaceCatalog.Input(resources: resources, processes: [], preferences: [])
+    let roots = await WorkspaceCatalog.resolveRoots(input)
+    let projects = WorkspaceCatalog.resolvedProjects(.init(input: input, roots: roots))
     #expect(projects.count == 1)
     #expect(projects.first?.memoryBytes == 60)
     #expect(projects.first?.resources.count == 3)
@@ -245,7 +246,7 @@ struct PressurePreventionTests {
       try? FileManager.default.removeItem(at: root)
     }
     let start = Date.now
-    let snapshot = DevProcessScanner().snapshot()
+    let snapshot = await DevProcessScanner().snapshot()
     let elapsed = Date.now.timeIntervalSince(start)
     let worker = try #require(snapshot.resources.first { $0.id == sleep.processID })
     #expect(worker.directory != nil)

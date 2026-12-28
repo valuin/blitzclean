@@ -32,9 +32,10 @@ enum EmergencyInventory {
       records.append(
         .init(
           processID: pid, parentProcessID: parent, userID: Int(getuid()),
-          cpuPercent: 0, residentKilobytes: 0, elapsed: "", terminal: nil, arguments: arguments))
+          cpuPercent: 0, residentKilobytes: 0, terminal: nil, command: .init(arguments)
+        ))
       directories[pid] = ProcessWorkingDirectory.read(pid)
-      footprints[pid] = ProcessFootprint.bytes(pid)
+      footprints[pid] = ProcessUsage.read(pid)?.footprint
     }
     let threads = AIThreadGrouping.threads(
       .init(

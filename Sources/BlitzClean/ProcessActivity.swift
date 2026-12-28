@@ -12,6 +12,7 @@ struct CPUProcess: Identifiable, Equatable, Sendable {
 struct CPUProcessInput {
   let records: [RawProcessRecord]
   let workingDirectories: [Int32: String]
+  let executables: [Int32: String]
 }
 
 enum CPUProcessRanking {
@@ -32,7 +33,7 @@ enum CPUProcessRanking {
         }
         current = parent
       }
-      let executable = record.arguments
+      let executable = input.executables[record.processID] ?? "Process"
       let name: String
       if let appRange = executable.range(of: ".app/") {
         let appPath = String(executable[..<appRange.lowerBound])
@@ -133,6 +134,8 @@ struct DevProcessSnapshot: Sendable {
   let identities: [Int32: DevProcessIdentity]
   let threads: [AIThread]
   let resources: [ResourceProcess]
+  let groups: [ResourceGroup]
+  let consumers: [ResourceConsumer]
   var workspaceRoots: [Int32: String] = [:]
   var leftovers: [LeftoverProcess] = []
   /// "Couldn't read X: reason." for each listing the scan could not read; empty when it read everything.

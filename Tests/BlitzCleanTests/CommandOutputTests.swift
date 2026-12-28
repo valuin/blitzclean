@@ -76,13 +76,41 @@ struct CommandResultTests {
   }
 }
 
+enum RawProcessParser {
+  /// Decode fixtures from `ps -axo pid=,ppid=,uid=,pcpu=,rss=,etime=,tty=,args=`.
+  static func records(_ output: String) -> [RawProcessRecord]? {
+    guard let rows = ProcessTable.rows(.init(output: output, columns: 8)) else { return nil }
+    var records: [RawProcessRecord] = []
+    for columns in rows {
+      guard let processID = Int32(columns[0]),
+        let parentProcessID = Int32(columns[1]),
+        let userID = Int(columns[2]),
+        let cpuPercent = Double(columns[3].replacingOccurrences(of: ",", with: ".")),
+        let residentKilobytes = UInt64(columns[4])
+      else { return nil }
+      let terminal = String(columns[6])
+      records.append(
+        RawProcessRecord(
+          processID: processID,
+          parentProcessID: parentProcessID,
+          userID: userID,
+          cpuPercent: cpuPercent,
+          residentKilobytes: residentKilobytes,
+          terminal: terminal == "??" ? nil : terminal,
+          command: .init(String(columns[7]))
+        ))
+    }
+    return records
+  }
+}
+
 struct ProcessListingParserTests {
   @Test func readsRealProcessRows() throws {
     let records = try #require(RawProcessParser.records(try fixture("ps-processes.txt")))
     #expect(records.count == 20)
-    #expect(records[0].processID == 1 && records[0].arguments == "/sbin/launchd")
+    #expect(records[0].processID == 1 && records[0].command.arguments == "/sbin/launchd")
     let vite = try #require(records.first { $0.processID == 35371 })
-    #expect(vite.arguments.hasSuffix("--strictPort --force"))
+    #expect(vite.command.arguments.hasSuffix("--strictPort --force"))
     #expect(records.last?.terminal == "ttys001")
   }
 

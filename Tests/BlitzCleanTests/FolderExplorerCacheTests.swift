@@ -69,7 +69,7 @@ struct FolderExplorerCacheTests {
     let childPath = fixture.child.path
     let rootPath = fixture.root.path
     let model = fixture.model { request in
-      guard request.roots == [rootPath] else { return DriveFileScanner.scan(request) }
+      guard request.roots == [rootPath] else { return await DriveFileScanner.scan(request) }
       request.progress(
         Self.progress((path: childPath, bytes: 4_096, complete: false, unreadable: 0)))
       gate.wait()
@@ -127,7 +127,7 @@ struct FolderExplorerCacheTests {
     let model = fixture.model { request in
       request.progress(Self.progress((path: "", bytes: 0, complete: false, unreadable: 0)))
       gate.wait()
-      return DriveFileScanner.scan(request)
+      return await DriveFileScanner.scan(request)
     }
     model.open(fixture.root.path)
     try await waitFor { model.visited == 1 }
@@ -206,7 +206,8 @@ struct FolderExplorerCacheTests {
     }
 
     func model(
-      _ scan: @escaping @Sendable (DriveFileScanner.Request) -> DriveScanProgress = DriveFileScanner
+      _ scan: @escaping @Sendable (DriveFileScanner.Request) async -> DriveScanProgress =
+        DriveFileScanner
         .scan
     ) -> FolderExplorerModel {
       .init(.init(path: root.path, cacheStore: store, scan: scan))

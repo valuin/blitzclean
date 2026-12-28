@@ -123,7 +123,7 @@ final class DevProcessModel: ObservableObject {
 
     Task { [weak self] in
       let scanned = await Task.detached(priority: .utility) {
-        scanner.snapshot()
+        await scanner.snapshot()
       }.value
 
       guard let self else {
@@ -136,16 +136,12 @@ final class DevProcessModel: ObservableObject {
       if workspaceRoots != scanned.workspaceRoots { workspaceRoots = scanned.workspaceRoots }
       if threads != scanned.threads { threads = scanned.threads }
       if leftovers != scanned.leftovers { leftovers = scanned.leftovers }
-      ResourceSnapshotCache.groups = ResourceOwnership.groups(scanned.resources)
+      ResourceSnapshotCache.groups = scanned.groups
       ResourceSnapshotCache.scannedAt = .now
       identities = scanned.identities
-      let stopped = Set(
-        scanned.identities.values.filter(\.process.stopped).map(\.process.processID))
-      let built = ResourceConsumers.build(
-        .init(threads: scanned.threads, resources: scanned.resources, stopped: stopped))
-      if consumers != built { consumers = built }
+      if consumers != scanned.consumers { consumers = scanned.consumers }
       var next = activity
-      next.record(.init(consumers: built, date: .now))
+      next.record(.init(consumers: scanned.consumers, date: .now))
       if next != activity {
         activity = next
         next.save()
@@ -280,7 +276,7 @@ final class DevProcessModel: ObservableObject {
         guard result.affected > 0 else {
           return "Processes changed or are protected. Refresh to try again."
         }
-        let scan = DevProcessScanner().snapshot()
+        let scan = await DevProcessScanner().snapshot()
         let project = WorkspaceCatalog.resolvedProjects(
           .init(
             input: .init(resources: scan.resources, processes: scan.processes, preferences: []),

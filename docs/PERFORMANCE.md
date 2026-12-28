@@ -1,5 +1,8 @@
 # Scan performance
 
+The [December 27 audit](audits/2026-12-27-blood.md) compares the same file classification algorithm
+in Swift and Blood. It also measures the Swift dashboard, monitor and cleanup scanner under load.
+
 Measured on the development Mac on October 7, 2026, using optimized Swift builds and real local data.
 These are local measurements under normal machine load, not customer telemetry or universal latency guarantees.
 No cleanup operations were performed by the benchmark.

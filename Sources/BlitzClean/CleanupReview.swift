@@ -36,11 +36,15 @@ struct ReviewFile: Codable, Equatable, Identifiable, Sendable {
     guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
       let physicalPath = canonicalPath(path)
     else { return nil }
-    return Self(
-      path: physicalPath, bytes: AllocatedSize.of(info),
-      modifiedAt: Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec)),
-      device: info.st_dev, inode: info.st_ino, logicalBytes: info.st_size,
-      modifiedNanoseconds: Int64(info.st_mtimespec.tv_nsec))
+    return from(path: physicalPath, metadata: info)
+  }
+
+  static func from(path: String, metadata: stat) -> Self {
+    Self(
+      path: path, bytes: AllocatedSize.of(metadata),
+      modifiedAt: Date(timeIntervalSince1970: Double(metadata.st_mtimespec.tv_sec)),
+      device: metadata.st_dev, inode: metadata.st_ino, logicalBytes: metadata.st_size,
+      modifiedNanoseconds: Int64(metadata.st_mtimespec.tv_nsec))
   }
 
   static func canonicalPath(_ path: String) -> String? {
@@ -234,9 +238,7 @@ enum CleanupActivity {
       guard context.cleanupTargetPath == item.path else {
         return .blocked("Cleanup target changed")
       }
-      return NodeModulesSafety.evaluate(
-        NodeModulesSafetyRequest(
-          context: context, activeWorkingDirectories: active, fileManager: .default))
+      return NodeModulesSafety(activeWorkingDirectories: active).evaluate(context)
     case .simulatorCache:
       let expected = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library/Developer/CoreSimulator/Caches").path
@@ -602,7 +604,7 @@ final class CleanupOverviewModel: ObservableObject {
     let worker = Task.detached(priority: .utility) {
       [weak self] () -> ScanCompletion in
       if request.entireHierarchy {
-        let result = DriveFileScanner.scan(
+        let result = await DriveFileScanner.scan(
           .init(
             roots: request.roots, minimumBytes: request.minimumBytes, resultLimit: 5_000,
             progress: { [weak self] progress in

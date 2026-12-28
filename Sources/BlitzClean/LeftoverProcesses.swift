@@ -41,7 +41,21 @@ enum LeftoverProcessFinder {
     let bundlePaths: Set<String>
 
     static func current() -> Self {
+      read(NSWorkspace.shared.runningApplications[...])
+    }
+
+    /// Resolve one fresh list in two halves. Stop requests still use current() at action time.
+    static func snapshot() async -> Self {
       let apps = NSWorkspace.shared.runningApplications
+      let half = apps.count / 2
+      async let first = read(apps[..<half])
+      let second = read(apps[half...])
+      return await Self(
+        processIDs: first.processIDs.union(second.processIDs),
+        bundlePaths: first.bundlePaths.union(second.bundlePaths))
+    }
+
+    private static func read(_ apps: ArraySlice<NSRunningApplication>) -> Self {
       return Self(
         processIDs: Set(apps.map(\.processIdentifier)),
         bundlePaths: Set(apps.compactMap { $0.bundleURL?.standardizedFileURL.path }))
@@ -79,7 +93,8 @@ enum LeftoverProcessFinder {
       return LeftoverProcess(
         identity: identity, executableName: name,
         title: title(
-          .init(name: name, arguments: DevProcessClassifier.argumentTokens(record.arguments))),
+          .init(
+            name: name, arguments: DevProcessClassifier.argumentTokens(record.command.arguments))),
         workingDirectory: directory, memoryBytes: input.footprints[record.processID],
         cpuPercent: record.cpuPercent)
     }.sorted {

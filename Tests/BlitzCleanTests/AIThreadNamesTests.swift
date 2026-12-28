@@ -78,7 +78,7 @@ struct AIThreadNamesTests {
       to: sessions.appendingPathComponent("42.json"))
     let record = RawProcessRecord(
       processID: 42, parentProcessID: 1, userID: 501, cpuPercent: 0, residentKilobytes: 1,
-      elapsed: "01:00", terminal: nil, arguments: "claude")
+      terminal: nil, command: .init("claude"))
     let thread = AIThread(
       id: "claude", tool: .claudeCode, name: "Claude Code", directory: "/project", terminal: nil,
       startedAt: nil, processIDs: [42], memoryBytes: 1, cpuPercent: 0, isPaused: false,

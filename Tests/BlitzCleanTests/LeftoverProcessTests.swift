@@ -81,8 +81,8 @@ struct LeftoverProcessTests {
     let records = fixtures.map {
       RawProcessRecord(
         processID: $0.processID, parentProcessID: $0.parentProcessID, userID: Int(getuid()),
-        cpuPercent: Double($0.processID), residentKilobytes: 0, elapsed: "01:00",
-        terminal: nil, arguments: $0.arguments ?? $0.executable)
+        cpuPercent: Double($0.processID), residentKilobytes: 0, terminal: nil,
+        command: .init($0.arguments ?? $0.executable))
     }
     let executables = Dictionary(
       uniqueKeysWithValues: fixtures.map { ($0.processID, $0.executable) })

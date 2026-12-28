@@ -1,9 +1,45 @@
+import Darwin
 import Foundation
 import Testing
 
 @testable import BlitzClean
 
 struct DevProcessTests {
+  @Test func listenerSurvivesTransferToAFileportAndDisappearsOnClose() throws {
+    let pid = getpid()
+    func ports() throws -> [Int] {
+      try #require(ProcessListeners.read([pid]))[pid, default: []]
+    }
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
+    var length = socklen_t(address.sin_len)
+    var right = fileport_t()
+    defer { if right != 0 { mach_port_deallocate(mach_task_self_, right) } }
+    do {
+      let fd = socket(AF_INET, SOCK_STREAM, 0)
+      try #require(fd >= 0)
+      defer { close(fd) }
+      try withUnsafeMutablePointer(to: &address) { pointer in
+        try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+          try #require(bind(fd, $0, length) == 0)
+          try #require(getsockname(fd, $0, &length) == 0)
+        }
+      }
+      let port = Int(address.sin_port.bigEndian)
+      #expect(try !ports().contains(port))
+      try #require(listen(fd, 1) == 0)
+      try #require(fileport_makeport(fd, &right) == 0)
+      #expect(try ports().filter { $0 == port }.count == 1)
+    }
+    let port = Int(address.sin_port.bigEndian)
+    #expect(try ports().contains(port))
+    try #require(mach_port_deallocate(mach_task_self_, right) == KERN_SUCCESS)
+    right = 0
+    #expect(try !ports().contains(port))
+  }
+
   private func record(_ arguments: String, terminal: String? = "ttys002", userID: Int = 501)
     -> RawProcessRecord
   {
@@ -13,9 +49,8 @@ struct DevProcessTests {
       userID: userID,
       cpuPercent: 1.5,
       residentKilobytes: 2_048,
-      elapsed: "01:02",
       terminal: terminal,
-      arguments: arguments
+      command: .init(arguments)
     )
   }
 
@@ -43,10 +78,10 @@ struct DevProcessTests {
     #expect(rows.count == 2)
     #expect(rows[0].processID == 86146)
     #expect(rows[0].terminal == "ttys002")
-    #expect(rows[0].arguments == "/Users/me/.local/bin/claude --session-id abc")
+    #expect(rows[0].command.arguments == "/Users/me/.local/bin/claude --session-id abc")
     #expect(rows[1].terminal == nil)
     #expect(rows[1].cpuPercent == 0)
-    #expect(rows[1].elapsed == "01-16:50:18")
+    #expect(rows[1].command.arguments == "npm run dev")
   }
 
   @Test
@@ -142,19 +177,42 @@ struct DevProcessTests {
     #expect(FolderListingSorter.sorted(entries).map(\.name) == ["c", "b", "a"])
   }
 
+  @Test func elapsedMatchesPSFormat() {
+    #expect(elapsed(5) == "00:05")
+    #expect(elapsed(3_725) == "01:02:05")
+    #expect(elapsed(2 * 86_400 + 3_725) == "2-01:02:05")
+  }
+
+  /// `ps` etime: `[[dd-]hh:]mm:ss`.
+  private func elapsed(_ seconds: TimeInterval) -> String {
+    let total = Int(seconds)
+    let days = total / 86_400
+    let hours = total / 3_600 % 24
+    let minutes = total / 60 % 60
+    let rest = total % 60
+    let clock = String(format: "%02d:%02d", minutes, rest)
+    if days > 0 { return String(format: "%d-%02d:", days, hours) + clock }
+    if hours > 0 { return String(format: "%02d:", hours) + clock }
+    return clock
+  }
+
   @Test
-  func scansLiveProcessesWhenRequested() {
+  func scansLiveProcessesWhenRequested() async {
     guard ProcessInfo.processInfo.environment["BLITZCLEAN_LIVE_SCAN"] != nil else {
       return
     }
 
-    let processes = DevProcessScanner().scan()
-    for process in processes {
+    let snapshot = await DevProcessScanner().snapshot()
+    let now = Date.now.timeIntervalSince1970
+    for process in snapshot.processes {
+      let uptime = snapshot.identities[process.processID].map {
+        elapsed(max(0, now - Double($0.process.startSeconds)))
+      }
       print(
         "LIVE", process.kind.rawValue, process.name, process.detail, process.projectName ?? "-",
-        process.listeningPorts, ByteText.full(process.memoryBytes), process.elapsed)
+        process.listeningPorts, ByteText.full(process.memoryBytes), uptime ?? "-")
     }
 
-    #expect(!processes.isEmpty)
+    #expect(!snapshot.processes.isEmpty)
   }
 }

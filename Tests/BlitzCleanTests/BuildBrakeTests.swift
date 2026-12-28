@@ -206,18 +206,33 @@ struct BuildBrakeTests {
 }
 
 struct NativeProcessRecordsTests {
-  @Test func elapsedMatchesPSFormat() {
-    #expect(NativeProcessRecords.elapsed(5) == "00:05")
-    #expect(NativeProcessRecords.elapsed(3_725) == "01:02:05")
-    #expect(NativeProcessRecords.elapsed(2 * 86_400 + 3_725) == "2-01:02:05")
+  @Test func usageKeepsTheKernelStartTimeAndBothCPUClocks() throws {
+    let before = try #require(ProcessUsage.read(getpid()))
+    var reference = rusage_info_v4()
+    let status = withUnsafeMutablePointer(to: &reference) {
+      proc_pid_rusage(
+        getpid(), RUSAGE_INFO_V4,
+        UnsafeMutableRawPointer($0).assumingMemoryBound(to: Optional<UnsafeMutableRawPointer>.self))
+    }
+    try #require(status == 0)
+    let after = try #require(ProcessUsage.read(getpid()))
+    let ticks = reference.ri_user_time + reference.ri_system_time
+    #expect(before.start == reference.ri_proc_start_abstime)
+    #expect(after.start == before.start)
+    #expect(before.ticks <= ticks && after.ticks >= ticks)
+    #expect(after.resident > 0 && after.footprint > 0)
   }
 
-  @Test func readsThisProcessWithoutStartingPS() throws {
+  @Test func readsChildUsageAndCommandFromOneObservation() throws {
     let child = try TestProcesses.start(.init(executable: "/bin/sleep", arguments: ["30"]))
     defer { child.stop() }
-    let record = try #require(
-      NativeProcessRecords.shared.read().first { $0.processID == child.processID })
-    #expect(record.arguments == "/bin/sleep 30")
+    let scan = NativeProcessRecords.shared.read()
+    let record = try #require(scan.records.first { $0.processID == child.processID })
+    #expect(Set(scan.records.map(\.processID)) == Set(scan.footprints.keys))
+    #expect(scan.footprints[getpid()] == nil)
+    #expect(scan.records.allSatisfy { $0.userID == Int(getuid()) })
+    #expect(record.command.arguments == "/bin/sleep 30")
+    #expect(record.command.name == "sleep")
     #expect(record.parentProcessID == getpid())
     #expect(record.terminal == nil)
   }

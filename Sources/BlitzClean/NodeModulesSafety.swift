@@ -1,17 +1,22 @@
 import Foundation
 
-enum NodeModulesSafety {
-  static func evaluate(_ request: NodeModulesSafetyRequest) -> StorageCleanupAvailability {
-    let context = request.context
+/// One observation of active working directories. A removal takes a new observation,
+/// even if the same project was just listed in the scan.
+struct NodeModulesSafety {
+  private let directories: [(path: String, physical: String)]
+
+  init(activeWorkingDirectories: Set<String>) {
+    directories = activeWorkingDirectories.map { ($0, ReviewFile.canonicalPath($0) ?? $0) }
+  }
+
+  func evaluate(_ context: NodeModulesContext) -> StorageCleanupAvailability {
     let root = context.projectRootPath ?? context.cleanupTargetPath
-    let activityRoot = ReviewFile.canonicalPath(root) ?? root
-    let projectPrefix = activityRoot.hasSuffix("/") ? activityRoot : activityRoot + "/"
-    let isActive = request.activeWorkingDirectories.contains { path in
-      if path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/") {
-        return true
-      }
-      let physicalPath = ReviewFile.canonicalPath(path) ?? path
-      return physicalPath == activityRoot || physicalPath.hasPrefix(projectPrefix)
+    let physical = ReviewFile.canonicalPath(root) ?? root
+    let prefix = root.hasSuffix("/") ? root : root + "/"
+    let physicalPrefix = physical.hasSuffix("/") ? physical : physical + "/"
+    let isActive = directories.contains { directory in
+      directory.path == root || directory.path.hasPrefix(prefix)
+        || directory.physical == physical || directory.physical.hasPrefix(physicalPrefix)
     }
     guard !isActive else {
       return .blocked("Project is in use")
@@ -31,10 +36,4 @@ enum NodeModulesSafety {
 
     return .ready
   }
-}
-
-struct NodeModulesSafetyRequest {
-  let context: NodeModulesContext
-  let activeWorkingDirectories: Set<String>
-  let fileManager: FileManager
 }
