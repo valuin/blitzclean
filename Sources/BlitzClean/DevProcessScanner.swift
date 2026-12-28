@@ -3,13 +3,8 @@ import Darwin
 import Foundation
 
 struct DevProcessScanner: Sendable {
-  func scan() -> [DevProcess] {
-    snapshot().processes
-  }
-
-  func snapshot() -> DevProcessSnapshot {
+  func snapshot() async -> DevProcessSnapshot {
     let startedAt = Date().timeIntervalSince1970
-    let currentUserID = Int(getuid())
     var problems: [String] = []
     func value<Value>(_ read: ProblemRead<Value>) -> Value {
       switch read.result {
@@ -19,28 +14,45 @@ struct DevProcessScanner: Sendable {
         return read.fallback
       }
     }
-    let records = NativeProcessRecords.shared.read().filter {
-      $0.userID == currentUserID && $0.processID != getpid()
-    }
+    let (records, footprints) = NativeProcessRecords.shared.read()
     if records.isEmpty { problems.append("Couldn't read running processes.") }
-    let portsByProcess = value(
-      .init(
-        result: DeveloperCommand.run(ProcessCommands.listeningPorts)
-          .readMatches(ProjectProcessParser.listeningPorts),
-        subject: "listening ports", fallback: [:]))
+
+    // Start the app lookup once the process list is known. A stop still checks running
+    // apps again. Identity checks wait for the first executable and listener observations.
+    async let runningApps = LeftoverProcessFinder.RunningApps.snapshot()
+    async let listenerRead = ProcessListeners.read(records.map(\.processID))
+    async let executableRead = Dictionary(
+      records.compactMap { record in
+        ProcessExecutable.path(record.processID).map { (record.processID, $0) }
+      }, uniquingKeysWith: { first, _ in first })
     let workingDirectories = Dictionary(
       records.compactMap { record in
         ProcessWorkingDirectory.read(record.processID).map { (record.processID, $0) }
       }, uniquingKeysWith: { first, _ in first })
 
-    let footprints = Dictionary(
-      records.compactMap { record in
-        ProcessFootprint.bytes(record.processID).map { (record.processID, $0) }
+    let executables = await executableRead
+    async let ownership = ResourceOwnership.processes(
+      .init(
+        records: records, directories: workingDirectories, footprints: footprints,
+        executables: executables))
+    // If macOS refused part of a table, retry the whole listing with the system tool.
+    let portsByProcess =
+      (await listenerRead)
+      ?? value(
+        .init(
+          result: DeveloperCommand.run(ProcessCommands.listeningPorts)
+            .readMatches(ProjectProcessParser.listeningPorts),
+          subject: "listening ports", fallback: [:]))
+
+    async let verifiedIdentities = Dictionary(
+      records.compactMap { process -> (Int32, DevProcessIdentity)? in
+        guard let identity = DevProcessIdentity.read(process.processID),
+          Double(identity.process.startSeconds) + Double(identity.process.startMicroseconds)
+            / 1_000_000 < startedAt
+        else { return nil }
+        return (process.processID, identity)
       }, uniquingKeysWith: { first, _ in first })
-    let executables = Dictionary(
-      records.compactMap { record in
-        ProcessExecutable.path(record.processID).map { (record.processID, $0) }
-      }, uniquingKeysWith: { first, _ in first })
+
     var processes: [DevProcess] = []
     for record in records {
       let classified = DevProcessClassifier.classify(
@@ -67,52 +79,42 @@ struct DevProcessScanner: Sendable {
 
       return left.memoryBytes > right.memoryBytes
     }
-    let cpuRecords = records.map { record in
-      RawProcessRecord(
-        processID: record.processID, parentProcessID: record.parentProcessID, userID: record.userID,
-        cpuPercent: record.cpuPercent, residentKilobytes: record.residentKilobytes,
-        elapsed: record.elapsed, terminal: record.terminal,
-        arguments: executables[record.processID] ?? "Process")
-    }
-    let identities = Dictionary(
-      records.compactMap { process -> (Int32, DevProcessIdentity)? in
-        guard let identity = DevProcessIdentity.read(process.processID),
-          Double(identity.process.startSeconds) + Double(identity.process.startMicroseconds)
-            / 1_000_000 < startedAt
-        else { return nil }
-        return (process.processID, identity)
-      }, uniquingKeysWith: { first, _ in first })
+
+    let resources = await ownership
+    async let workspaceRoots = WorkspaceCatalog.resolveRoots(
+      .init(resources: resources, processes: sorted, preferences: []))
+    async let groups = ResourceOwnership.groups(resources)
+    let identities = await verifiedIdentities
     let startTimes = identities.mapValues {
       Double($0.process.startSeconds) + Double($0.process.startMicroseconds) / 1_000_000
     }
+    let stopped = Set(identities.compactMap { $0.value.process.stopped ? $0.key : nil })
     let threads = AIThreadGrouping.threads(
       AIThreadInput(
         records: records, directories: workingDirectories, footprints: footprints,
         startTimes: startTimes,
         home: FileManager.default.homeDirectoryForCurrentUser.path,
-        stoppedIDs: Set(identities.compactMap { $0.value.process.stopped ? $0.key : nil })))
+        stoppedIDs: stopped))
+    let enriched = AIThreadNames.enrich(
+      .init(
+        threads: threads, records: records,
+        startTimes: startTimes, home: FileManager.default.homeDirectoryForCurrentUser))
+    async let consumers = ResourceConsumers.build(
+      .init(threads: enriched, resources: resources, stopped: stopped))
+
     let leftovers = LeftoverProcessFinder.find(
       .init(
         records: records, executables: executables, directories: workingDirectories,
-        footprints: footprints, identities: identities, apps: .current(),
+        footprints: footprints, identities: identities, apps: await runningApps,
         excludedIDs: Set(threads.flatMap(\.processIDs)),
         keptRunningRoots: WorkspacePreferences.load().filter(\.keepRunning).map(\.directory)))
-    let resources = ResourceOwnership.processes(
-      .init(
-        records: records, directories: workingDirectories, footprints: footprints,
-        executables: executables))
-    let roots = WorkspaceCatalog.resolveRoots(
-      .init(resources: resources, processes: sorted, preferences: []))
-    return DevProcessSnapshot(
+    return await DevProcessSnapshot(
       processes: sorted,
       cpuProcesses: CPUProcessRanking.ranked(
-        .init(records: cpuRecords, workingDirectories: workingDirectories)),
+        .init(records: records, workingDirectories: workingDirectories, executables: executables)),
       identities: identities,
-      threads: AIThreadNames.enrich(
-        .init(
-          threads: threads, records: records,
-          startTimes: startTimes, home: FileManager.default.homeDirectoryForCurrentUser)),
-      resources: resources, workspaceRoots: roots,
+      threads: enriched,
+      resources: resources, groups: groups, consumers: consumers, workspaceRoots: workspaceRoots,
       leftovers: value(
         .init(
           result: leftovers, subject: "the background jobs macOS manages", fallback: [])),
@@ -144,26 +146,6 @@ private struct ProblemRead<Value> {
   let result: Result<Value, CommandReadError>
   let subject: String
   let fallback: Value
-}
-
-enum ProcessFootprint {
-  static func bytes(_ processID: Int32) -> UInt64? {
-    var usage = rusage_info_v4()
-    let result = withUnsafeMutablePointer(to: &usage) { pointer in
-      proc_pid_rusage(
-        processID,
-        RUSAGE_INFO_V4,
-        UnsafeMutableRawPointer(pointer)
-          .assumingMemoryBound(to: Optional<UnsafeMutableRawPointer>.self)
-      )
-    }
-
-    guard result == 0 else {
-      return nil
-    }
-
-    return usage.ri_phys_footprint
-  }
 }
 
 enum ProcessExecutable {

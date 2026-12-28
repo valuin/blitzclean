@@ -106,7 +106,7 @@ struct RegrowActivity: Sendable {
   struct Process: Sendable {
     let arguments: String
     let directory: String?
-    var name: String { AIThreadGrouping.executableName(arguments) }
+    var name: String { ProcessInvocation(arguments).name }
   }
 
   let processes: [Process]

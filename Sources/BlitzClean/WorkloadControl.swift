@@ -97,7 +97,7 @@ enum WorkloadControl {
     return Result(
       affected: signaled.count, remaining: remaining,
       retainedBytes: survivors.reduce(0) {
-        $0 + (ProcessFootprint.bytes($1.process.processID) ?? 0)
+        $0 + (ProcessUsage.read($1.process.processID)?.footprint ?? 0)
       },
       identities: Array(tracked.values))
   }

@@ -16,9 +16,15 @@ struct ProcessActivityTests {
           + "13 1 501 10 100 01:00 ?? /Applications/Google Chrome.app/Contents/MacOS/Google Chrome\n"
       ))
     let ranked = CPUProcessRanking.ranked(
-      .init(records: records, workingDirectories: [10: "/Users/me/dev/blitzreels"]))
+      .init(
+        records: records, workingDirectories: [10: "/Users/me/dev/blitzreels"],
+        executables: [
+          11: "/usr/bin/node", 13: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        ]))
     #expect(ranked.map(\.processID) == [11, 12, 13])
+    #expect(ranked[0].name == "node")
     #expect(ranked[0].workingDirectory == "/Users/me/dev/blitzreels")
+    #expect(ranked[1].name == "Process")
     #expect(ranked[1].workingDirectory == nil)
     #expect(ranked[2].name == "Google Chrome")
   }
@@ -52,7 +58,7 @@ struct ProcessActivityTests {
     let process = DevProcess(
       processID: child.processIdentifier, parentProcessID: getpid(), kind: .devServer,
       name: "test fixture", detail: "", workingDirectory: nil, listeningPorts: [],
-      cpuPercent: 0, memoryBytes: 0, elapsed: "00:00", terminal: nil)
+      cpuPercent: 0, memoryBytes: 0, terminal: nil)
     let stale = DevProcessIdentity(
       process: RecoveryProcess(
         processID: identity.process.processID, owner: identity.process.owner,

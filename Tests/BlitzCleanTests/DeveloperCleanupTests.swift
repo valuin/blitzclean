@@ -9,13 +9,8 @@ struct DeveloperCleanupTests {
     let fixture = try ProjectFixture(lockfile: "pnpm-lock.yaml")
     defer { fixture.remove() }
 
-    let result = NodeModulesSafety.evaluate(
-      NodeModulesSafetyRequest(
-        context: context(fixture.nodeModulesPath),
-        activeWorkingDirectories: [],
-        fileManager: .default
-      )
-    )
+    let result = NodeModulesSafety(activeWorkingDirectories: [])
+      .evaluate(context(fixture.nodeModulesPath))
 
     #expect(result == .ready)
   }
@@ -25,13 +20,8 @@ struct DeveloperCleanupTests {
     let fixture = try ProjectFixture(lockfile: nil)
     defer { fixture.remove() }
 
-    let result = NodeModulesSafety.evaluate(
-      NodeModulesSafetyRequest(
-        context: context(fixture.nodeModulesPath),
-        activeWorkingDirectories: [],
-        fileManager: .default
-      )
-    )
+    let result = NodeModulesSafety(activeWorkingDirectories: [])
+      .evaluate(context(fixture.nodeModulesPath))
 
     #expect(result == .blocked("No exact reinstall lock"))
   }
@@ -41,15 +31,26 @@ struct DeveloperCleanupTests {
     let fixture = try ProjectFixture(lockfile: "yarn.lock")
     defer { fixture.remove() }
 
-    let result = NodeModulesSafety.evaluate(
-      NodeModulesSafetyRequest(
-        context: context(fixture.nodeModulesPath),
-        activeWorkingDirectories: [fixture.projectPath + "/apps/web"],
-        fileManager: .default
-      )
-    )
+    let result = NodeModulesSafety(activeWorkingDirectories: [fixture.projectPath + "/apps/web"])
+      .evaluate(context(fixture.nodeModulesPath))
 
     #expect(result == .blocked("Project is in use"))
+  }
+
+  @Test func activityMatchesBothSidesOfAnAliasAndExpiresWithTheScan() throws {
+    let first = try ProjectFixture(lockfile: "bun.lock")
+    defer { first.remove() }
+    let second = try ProjectFixture(lockfile: "yarn.lock")
+    defer { second.remove() }
+    let link = second.projectURL.appendingPathComponent("first")
+    try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first.projectURL)
+    let active = NodeModulesSafety(activeWorkingDirectories: [link.path])
+    let project = context(first.nodeModulesPath)
+    #expect(active.evaluate(project) == .blocked("Project is in use"))
+    #expect(active.evaluate(context(second.nodeModulesPath)) == .blocked("Project is in use"))
+
+    let next = NodeModulesSafety(activeWorkingDirectories: [first.projectPath + "-other"])
+    #expect(next.evaluate(project) == .ready)
   }
 
   @Test

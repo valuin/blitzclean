@@ -4,7 +4,7 @@ import Testing
 @testable import BlitzClean
 
 struct PerformanceBenchmarks {
-  @Test func liveReadOnlyScans() throws {
+  @Test func liveReadOnlyScans() async throws {
     guard let mode = ProcessInfo.processInfo.environment["BLITZCLEAN_BENCHMARK"] else { return }
     guard mode != "audit" else { return }
     if mode == "storage" {
@@ -30,7 +30,7 @@ struct PerformanceBenchmarks {
     } else {
       for iteration in 1...3 {
         var start = Date.now
-        let processes = DevProcessScanner().snapshot()
+        let processes = await DevProcessScanner().snapshot()
         print(
           "BENCH processes \(iteration): \(Date.now.timeIntervalSince(start))s; \(processes.resources.count) processes"
         )

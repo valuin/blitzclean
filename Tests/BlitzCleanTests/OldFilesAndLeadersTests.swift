@@ -131,11 +131,29 @@ struct ResourceLeaderTests {
       CPUCounter(id: 2, name: "GPU", start: 1, ticks: 600, footprint: 400, group: "Chrome"),
       CPUCounter(id: 3, name: "node", start: 1, ticks: 1_000, footprint: 700, group: "node"),
     ]
-    let leads = CPUProcessReader.leads(
+    let summary = CPUProcessReader.summary(
       .init(previous: previous, current: current, seconds: 1, nanosecondsPerTick: 1_000_000))
+    #expect(summary.top.map(\.id) == [3, 1, 2])
+    let leads = summary.leads
     #expect(leads.cpu?.name == "Chrome")
     #expect(leads.cpu.map { abs($0.value - 120) < 0.001 } == true)
     #expect(leads.memory == ResourceLead(name: "Chrome", value: 800))
+  }
+
+  @Test func helpersOutsideTheVisibleThirtyContributeToBothLeaders() {
+    var current = (Int32(2)...31).map { id in
+      CPUCounter(
+        id: id, name: "task \(id)", start: 1, ticks: UInt64(id) * 10,
+        footprint: UInt64(id), group: id == 30 ? "Editor" : "App \(id)")
+    }
+    current.append(
+      CPUCounter(id: 1, name: "Helper", start: 1, ticks: 15, footprint: 4, group: "Editor"))
+    let previous = current.map { CPUCounter(id: $0.id, name: $0.name, start: 1, ticks: 0) }
+    let summary = CPUProcessReader.summary(
+      .init(previous: previous, current: current, seconds: 1, nanosecondsPerTick: 1_000_000))
+    #expect(summary.top.map(\.id) == Array((Int32(2)...31).reversed()))
+    #expect(summary.leads.cpu == ResourceLead(name: "Editor", value: 31.5))
+    #expect(summary.leads.memory == ResourceLead(name: "Editor", value: 34))
   }
 
   @Test func appBundlesAndClaudeVersionsGetReadableNames() {
@@ -191,6 +209,38 @@ struct ResourceLeaderTests {
     #expect(archived.cpuLead?.name == "Xcode")
     #expect(archived.memory == 0.8)
     #expect(archived.memoryLead?.name == "Chrome")
+  }
+
+  @Test func agingSamplesMergeAcrossRefreshesAndExpireAfterAWeek() throws {
+    var history = ResourceHistory.persisted
+    let base = Date(timeIntervalSince1970: 1_800_000_000)
+    func append(_ seconds: Double, cpu: Double? = nil, free: UInt64 = 10) {
+      history.append(
+        SystemSnapshot(
+          .init(
+            diskAvailable: 1, diskTotal: 1, ramAvailable: free, ramTotal: 10,
+            memoryPressure: .unknown, cpuUsage: cpu, thermalStatus: .nominal,
+            updatedAt: base.addingTimeInterval(seconds))))
+    }
+    append(0, cpu: 0.9, free: 5)
+    history.attribute(.init(cpu: .init(name: "Build", value: 90), memory: nil))
+    append(60, cpu: 0.9, free: 2)
+    history.attribute(
+      .init(cpu: .init(name: "Editor", value: 90), memory: .init(name: "Browser", value: 8)))
+    append(960)
+    #expect(history.samples.count == 3)
+    append(961)
+    let peak = try #require(history.samples.first)
+    #expect(peak.date == base.addingTimeInterval(60))
+    #expect(peak.cpuLead?.name == "Build")
+    #expect(peak.memoryLead?.name == "Browser")
+    append(2_000)
+    append(604_860)
+    #expect(history.samples.first == peak)
+    append(604_861)
+    #expect(history.samples.first?.date == base.addingTimeInterval(961))
+    append(960)
+    #expect(history.samples.map(\.date) == [base.addingTimeInterval(960)])
   }
 
   @Test func ranksByPeakAndTotalsLeadTime() {

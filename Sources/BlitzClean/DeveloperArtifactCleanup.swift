@@ -186,10 +186,8 @@ enum DeveloperArtifactCleanup {
       return "Keep running is enabled"
     }
     guard let active = input.active else { return "Could not verify current activity" }
-    if case .blocked(let reason) = NodeModulesSafety.evaluate(
-      .init(
-        context: context,
-        activeWorkingDirectories: active, fileManager: .default))
+    if case .blocked(let reason) = NodeModulesSafety(activeWorkingDirectories: active).evaluate(
+      context)
     {
       return reason
     }

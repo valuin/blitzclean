@@ -87,24 +87,10 @@ enum AIThreadGrouping {
     "qwen", "crush",
   ]
 
-  /// argv[0]'s file name. Absolute paths may contain spaces, so they end at the first flag or path argument.
-  static func executableName(_ arguments: String) -> String {
-    guard arguments.hasPrefix("/") else {
-      let first = arguments.split(separator: " ").first.map(String.init) ?? arguments
-      return first.split(separator: "/").last.map(String.init) ?? first
-    }
-    var end = arguments.endIndex
-    for marker in [" -", " /"] {
-      if let range = arguments.range(of: marker), range.lowerBound < end { end = range.lowerBound }
-    }
-    let path = String(arguments[..<end])
-    let last = path.split(separator: "/").last.map(String.init) ?? path
-    return last.split(separator: " ").first.map(String.init) ?? last
-  }
-
   /// "pnpm app:dev" for `bash -c "…; PATH=… pnpm app:dev > log 2>&1"`.
-  static func shellCommand(_ arguments: String) -> String? {
-    guard ["bash", "zsh", "sh"].contains(executableName(arguments)),
+  static func shellCommand(_ command: ProcessInvocation) -> String? {
+    let arguments = command.arguments
+    guard ["bash", "zsh", "sh"].contains(command.name),
       let flag = arguments.range(of: " -c ")
     else { return nil }
     let statements = arguments[flag.upperBound...].components(separatedBy: ";")
@@ -130,8 +116,8 @@ enum AIThreadGrouping {
   }
 
   private static func role(_ record: RawProcessRecord) -> Role? {
-    let name = executableName(record.arguments)
-    let arguments = record.arguments
+    let name = record.command.name
+    let arguments = record.command.arguments
     switch name {
     case "claude":
       return arguments.contains("--chrome-native-host") ? .ignored : .root(.claudeCode)
@@ -181,7 +167,7 @@ enum AIThreadGrouping {
     func directory(_ processIDs: [Int32]) -> String? {
       let preferred =
         processIDs.filter {
-          records[$0].map { executableName($0.arguments) == "node_repl" } ?? false
+          records[$0].map { $0.command.name == "node_repl" } ?? false
         } + processIDs
       return preferred.lazy.compactMap { input.directories[$0] }.first {
         $0 != "/" && $0 != input.home && !$0.hasPrefix(input.home + "/.")
@@ -222,8 +208,8 @@ enum AIThreadGrouping {
       var ancestor = root?.parentProcessID
       var visited: Set<Int32> = []
       while let pid = ancestor, visited.insert(pid).inserted, let parent = records[pid] {
-        let executable = executableName(parent.arguments).lowercased()
-        if executable == "cmux" || parent.arguments.contains("/cmux.app/") {
+        let executable = parent.command.name.lowercased()
+        if executable == "cmux" || parent.command.arguments.contains("/cmux.app/") {
           thread.hostName = "cmux"
           break
         }
@@ -240,7 +226,7 @@ enum AIThreadGrouping {
         guard !claimed(processID) else { continue }
         let ids = subtree(processID)
         let start = input.startTimes[processID].map { Int($0) } ?? 0
-        let name = tool == .otherAgent ? executableName(record.arguments) : tool.title
+        let name = tool == .otherAgent ? record.command.name : tool.title
         threads.append(make("\(tool.rawValue)-\(processID)-\(start)", tool, name, record, ids))
       case .desktopHost:
         guard !claimed(processID) else { continue }
@@ -272,7 +258,7 @@ enum AIThreadGrouping {
           let name =
             cluster.count >= 3
             ? AITool.codexDesktop.title
-            : "Codex: \(shellCommand(first.arguments) ?? executableName(first.arguments))"
+            : "Codex: \(shellCommand(first.command) ?? first.command.name)"
           let start = input.startTimes[first.processID].map { Int($0) } ?? 0
           threads.append(make("codex-\(processID)-\(start)", .codexDesktop, name, nil, ids))
         }

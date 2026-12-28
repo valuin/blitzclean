@@ -127,26 +127,27 @@ struct WorkspaceControlTests {
     let server = DevProcess(
       processID: 100, parentProcessID: 1, kind: .devServer, name: "vite", detail: "dev",
       workingDirectory: folder.path, listeningPorts: [5173], cpuPercent: 0, memoryBytes: 100,
-      elapsed: "00:01", terminal: nil)
+      terminal: nil)
     #expect(
       WorkspaceController.startValidation(.init(preference: preference, existingServers: [server]))
         != nil)
   }
 
   @Test
-  func projectCatalogKeepsSavedStoppedProjects() {
+  func projectCatalogKeepsSavedStoppedProjects() async {
     let preference = WorkspacePreference(
       directory: "/dev/saved-project", name: "Saved project", keepRunning: true,
       startCommand: "pnpm dev")
-    let projects = WorkspaceCatalog.projects(
-      .init(resources: [], processes: [], preferences: [preference]))
+    let input = WorkspaceCatalog.Input(resources: [], processes: [], preferences: [preference])
+    let roots = await WorkspaceCatalog.resolveRoots(input)
+    let projects = WorkspaceCatalog.resolvedProjects(.init(input: input, roots: roots))
     #expect(projects.count == 1)
     #expect(projects.first?.preference == preference)
     #expect(projects.first?.servers.isEmpty == true)
   }
 
   @Test
-  func projectCatalogListsRunningProjectsFirst() throws {
+  func projectCatalogListsRunningProjectsFirst() async throws {
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -157,9 +158,10 @@ struct WorkspaceControlTests {
     let server = DevProcess(
       processID: 100, parentProcessID: 1, kind: .devServer, name: "vite", detail: "dev",
       workingDirectory: running, listeningPorts: [5173], cpuPercent: 0, memoryBytes: 100,
-      elapsed: "00:01", terminal: nil)
-    let projects = WorkspaceCatalog.projects(
-      .init(resources: [], processes: [server], preferences: [kept]))
+      terminal: nil)
+    let input = WorkspaceCatalog.Input(resources: [], processes: [server], preferences: [kept])
+    let roots = await WorkspaceCatalog.resolveRoots(input)
+    let projects = WorkspaceCatalog.resolvedProjects(.init(input: input, roots: roots))
     #expect(projects.map(\.isRunning) == [true, false])
     #expect(projects.last?.preference == kept)
   }

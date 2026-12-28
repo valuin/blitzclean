@@ -33,7 +33,7 @@ struct FileTreeTests {
   }
 
   @Test
-  func browseCountsHardLinkedFilesOnce() throws {
+  func browseCountsHardLinkedFilesOnce() async throws {
     let root = try folder()
     defer { try? FileManager.default.removeItem(atPath: root) }
     for name in ["store", "project"] {
@@ -44,7 +44,7 @@ struct FileTreeTests {
     try Data(repeating: 7, count: 256 * 1_024).write(to: original)
     try FileManager.default.linkItem(
       at: original, to: URL(fileURLWithPath: root + "/project/package.bin"))
-    let result = DriveFileScanner.scan(
+    let result = await DriveFileScanner.scan(
       .init(roots: [root], minimumBytes: 0, resultLimit: 10, progress: { _ in }))
     var info = stat()
     try #require(lstat(original.path, &info) == 0)

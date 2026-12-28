@@ -91,22 +91,32 @@ enum WorkspaceCatalog {
     let preferences: [WorkspacePreference]
   }
 
-  static func projects(_ input: Input) -> [WorkspaceProject] {
-    resolvedProjects(.init(input: input, roots: resolveRoots(input)))
-  }
-
   struct ResolvedInput {
     let input: Input
     let roots: [Int32: String]
   }
 
-  static func resolveRoots(_ input: Input) -> [Int32: String] {
-    let directories = Set(
-      input.resources.compactMap(\.directory) + input.processes.compactMap(\.workingDirectory))
-    let directoryRoots = Dictionary(
-      directories.compactMap { directory in
-        root(directory).map { (directory, $0) }
-      }, uniquingKeysWith: { first, _ in first })
+  static func resolveRoots(_ input: Input) async -> [Int32: String] {
+    let directories = Array(
+      Set(input.resources.compactMap(\.directory) + input.processes.compactMap(\.workingDirectory)))
+    let directoryRoots = await withTaskGroup(of: [String: String].self) { group in
+      // Each directory needs a fresh search for project files. Keep those reads bounded.
+      let readers = min(2, directories.count)
+      for slot in 0..<readers {
+        group.addTask {
+          let lower = slot * directories.count / readers
+          let upper = (slot + 1) * directories.count / readers
+          var found: [String: String] = [:]
+          for path in directories[lower..<upper] {
+            found[path] = root(path)
+          }
+          return found
+        }
+      }
+      var roots: [String: String] = [:]
+      for await slice in group { roots.merge(slice) { first, _ in first } }
+      return roots
+    }
     var parents = Dictionary(
       input.resources.map { ($0.id, $0.parentProcessID) }, uniquingKeysWith: { first, _ in first })
     var direct = Dictionary(
@@ -173,17 +183,18 @@ enum WorkspaceCatalog {
     let home = FileManager.default.homeDirectoryForCurrentUser.path
     var manifest: String?
     for _ in 0..<12 {
-      guard url.path != "/", url.path != home, !url.path.contains(".app/") else { break }
-      if FileManager.default.fileExists(atPath: url.appendingPathComponent(".git").path) {
-        return url.path
+      let path = url.path
+      guard path != "/", path != home, !path.contains(".app/") else { break }
+      if FileManager.default.fileExists(atPath: path + "/.git") {
+        return path
       }
       if manifest == nil
         && ["package.json", "Package.swift", "Cargo.toml", "pyproject.toml", "go.mod"].contains(
           where: {
-            FileManager.default.fileExists(atPath: url.appendingPathComponent($0).path)
+            FileManager.default.fileExists(atPath: path + "/" + $0)
           })
       {
-        manifest = url.path
+        manifest = path
       }
       url.deleteLastPathComponent()
     }

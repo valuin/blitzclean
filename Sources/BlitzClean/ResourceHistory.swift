@@ -73,21 +73,30 @@ struct ResourceHistory: Sendable {
   }
 
   mutating func append(_ snapshot: SystemSnapshot) {
+    let previous = samples.last?.date
     samples.append(
       .init(date: snapshot.updatedAt, cpu: snapshot.cpuUsage, memory: snapshot.ramUsedRatio))
-    compact(now: snapshot.updatedAt)
+    compact(now: snapshot.updatedAt, previous: previous)
   }
 
-  private mutating func compact(now: Date) {
+  private mutating func compact(now: Date, previous: Date? = nil) {
     guard archiveInterval > 0 else {
       samples = Array(samples.suffix(max(1, capacity)))
       return
     }
     let oldest = now.addingTimeInterval(-archiveRetention)
-    let recentCutoff = now.addingTimeInterval(-900)
+    let recentWindow: TimeInterval = 900
+    let recentCutoff = now.addingTimeInterval(-recentWindow)
+    // Only the last archived bucket can absorb a newly aged reading. Restore and clock
+    // rollback still need the whole history, including any readings now in the future.
+    var start = samples.startIndex
+    if let previous, previous <= now {
+      let cutoff = previous.addingTimeInterval(-recentWindow)
+      start = samples.lastIndex { $0.date < cutoff } ?? samples.startIndex
+    }
     var archive: [Int: ResourceSample] = [:]
     var recent: [ResourceSample] = []
-    for sample in samples where sample.date >= oldest && sample.date <= now {
+    for sample in samples[start...] where sample.date >= oldest && sample.date <= now {
       if sample.date >= recentCutoff {
         recent.append(sample)
       } else {
@@ -95,9 +104,11 @@ struct ResourceHistory: Sendable {
         archive[bucket] = archive[bucket].map { $0.peak(sample) } ?? sample
       }
     }
-    samples =
+    let compacted =
       archive.values.sorted { $0.date < $1.date }
       + recent.sorted { $0.date < $1.date }.suffix(max(1, capacity))
+    samples.replaceSubrange(start..., with: compacted)
+    samples.removeFirst(samples.prefix { $0.date < oldest }.count)
   }
 }
 
@@ -150,12 +161,32 @@ enum CPUProcessReader {
     }.filter { $0.percent >= 0.1 }.sorted { $0.percent > $1.percent }
   }
 
+  struct Sample: Sendable {
+    let counters: [CPUCounter]
+    let uptime: TimeInterval
+  }
+
+  struct Summary: Sendable {
+    let top: [LiveCPUProcess]
+    let leads: ResourceLeads
+  }
+
+  static func sample(after previous: Sample?) -> (Sample, Summary?) {
+    let sample = Sample(counters: counters(), uptime: ProcessInfo.processInfo.systemUptime)
+    guard let previous, let scale = nanosecondsPerTick else { return (sample, nil) }
+    let interval = CPUInterval(
+      previous: previous.counters, current: sample.counters,
+      seconds: sample.uptime - previous.uptime, nanosecondsPerTick: scale)
+    return (sample, summary(interval))
+  }
+
   /// Sums helpers into their app so a spike names Chrome, not one of forty renderers.
-  static func leads(_ input: CPUInterval) -> ResourceLeads {
+  static func summary(_ input: CPUInterval) -> Summary {
+    let processes = usage(input)
     let current = Dictionary(
       input.current.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     var cpu: [String: Double] = [:]
-    for process in usage(input) {
+    for process in processes {
       cpu[groupName(current[process.id]), default: 0] += process.percent
     }
     var memory: [String: UInt64] = [:]
@@ -164,9 +195,10 @@ enum CPUProcessReader {
     }
     let topCPU = cpu.max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }
     let topMemory = memory.max { $0.value == $1.value ? $0.key > $1.key : $0.value < $1.value }
-    return ResourceLeads(
+    let leads = ResourceLeads(
       cpu: topCPU.map { ResourceLead(name: $0.key, value: $0.value) },
       memory: topMemory.map { ResourceLead(name: $0.key, value: Double($0.value)) })
+    return Summary(top: Array(processes.prefix(30)), leads: leads)
   }
 
   private static func groupName(_ counter: CPUCounter?) -> String {
@@ -193,15 +225,8 @@ enum CPUProcessReader {
     guard count > 0 else { return [] }
     return pids.prefix(min(Int(count), pids.count)).compactMap { pid in
       guard pid > 0 else { return nil }
-      var info = rusage_info_v4()
-      let status = withUnsafeMutablePointer(to: &info) {
-        proc_pid_rusage(
-          pid, RUSAGE_INFO_V4,
-          UnsafeMutableRawPointer($0)
-            .assumingMemoryBound(to: Optional<UnsafeMutableRawPointer>.self))
-      }
-      guard status == 0 else { return nil }
-      let start = info.ri_proc_start_abstime
+      guard let usage = ProcessUsage.read(pid) else { return nil }
+      let start = usage.start
       let identity =
         ProcessGroupCache.shared.identity(.init(pid: pid, start: start))
         ?? ProcessGroupCache.shared.store(
@@ -209,8 +234,8 @@ enum CPUProcessReader {
       guard let identity else { return nil }
       return CPUCounter(
         id: pid, name: identity.name, start: start,
-        ticks: info.ri_user_time &+ info.ri_system_time,
-        footprint: info.ri_phys_footprint, group: identity.group,
+        ticks: usage.ticks,
+        footprint: usage.footprint, group: identity.group,
         executable: identity.executable)
     }
   }

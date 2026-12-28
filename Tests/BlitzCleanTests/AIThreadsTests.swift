@@ -21,7 +21,7 @@ struct AIThreadsTests {
   {
     RawProcessRecord(
       processID: pid, parentProcessID: ppid, userID: 501, cpuPercent: 1, residentKilobytes: 1,
-      elapsed: "01:00", terminal: tty, arguments: args)
+      terminal: tty, command: .init(args))
   }
 
   private func input(_ records: [RawProcessRecord], starts: [Int32: TimeInterval] = [:])
@@ -38,24 +38,26 @@ struct AIThreadsTests {
 
   @Test func executableNamesSurviveSpacesInPaths() {
     #expect(
-      AIThreadGrouping.executableName(
-        "/Users/me/Library/Application Support/Cursor/bin/cursor-agent --use-system-ca /x/index.js")
+      ProcessInvocation(
+        "/Users/me/Library/Application Support/Cursor/bin/cursor-agent --use-system-ca /x/index.js"
+      ).name
         == "cursor-agent")
     #expect(
-      AIThreadGrouping.executableName("/Applications/ChatGPT.app/Contents/MacOS/codex app-server")
+      ProcessInvocation("/Applications/ChatGPT.app/Contents/MacOS/codex app-server").name
         == "codex")
-    #expect(AIThreadGrouping.executableName("npm exec mcp-remote https://x.test/mcp/") == "npm")
-    #expect(AIThreadGrouping.executableName("node /Users/me/.bin/server.js") == "node")
-    #expect(AIThreadGrouping.executableName("-/bin/zsh") == "zsh")
+    #expect(ProcessInvocation("npm exec mcp-remote https://x.test/mcp/").name == "npm")
+    #expect(ProcessInvocation("node /Users/me/.bin/server.js").name == "node")
+    #expect(ProcessInvocation("-/bin/zsh").name == "zsh")
   }
 
   @Test func shellCommandsAreNamedByWhatTheyRun() {
     #expect(
       AIThreadGrouping.shellCommand(
-        "/bin/bash -c lsof -nP -iTCP:3100; PATH=/x/bin:$PATH pnpm app:dev > /tmp/a.log 2>&1")
+        .init(
+          "/bin/bash -c lsof -nP -iTCP:3100; PATH=/x/bin:$PATH pnpm app:dev > /tmp/a.log 2>&1"))
         == "pnpm app:dev")
-    #expect(AIThreadGrouping.shellCommand("/bin/zsh -c cd /x && npm run dev") == "npm run")
-    #expect(AIThreadGrouping.shellCommand("node server.js") == nil)
+    #expect(AIThreadGrouping.shellCommand(.init("/bin/zsh -c cd /x && npm run dev")) == "npm run")
+    #expect(AIThreadGrouping.shellCommand(.init("node server.js")) == nil)
   }
 
   @Test func hiddenToolFoldersAreNotProjects() {
@@ -219,9 +221,9 @@ struct AIThreadsTests {
     #expect(await eventually { !AIThreadStopper.running(request) })
   }
 
-  @Test func liveGroupingWhenRequested() {
+  @Test func liveGroupingWhenRequested() async {
     guard ProcessInfo.processInfo.environment["BLITZCLEAN_LIVE_THREADS"] != nil else { return }
-    for thread in DevProcessScanner().snapshot().threads {
+    for thread in await DevProcessScanner().snapshot().threads {
       print(
         "THREAD", thread.displayName, thread.identityDetail, thread.processIDs.count,
         ByteText.full(thread.memoryBytes), thread.isDetached ? "detached" : "",

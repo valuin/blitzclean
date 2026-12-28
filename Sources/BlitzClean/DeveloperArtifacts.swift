@@ -137,10 +137,8 @@ enum DeveloperArtifactScanner {
     }) {
       blocker = "Keep running is enabled"
     } else if let active = input.activeDirectories {
-      if case .blocked(let reason) = NodeModulesSafety.evaluate(
-        .init(
-          context: context,
-          activeWorkingDirectories: active, fileManager: .default))
+      if case .blocked(let reason) = NodeModulesSafety(activeWorkingDirectories: active).evaluate(
+        context)
       {
         blocker = reason
       }

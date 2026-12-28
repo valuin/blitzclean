@@ -46,6 +46,8 @@ enum ResourceOwnership {
   static func processes(_ input: Input) -> [ResourceProcess] {
     let records = Dictionary(
       input.records.map { ($0.processID, $0) }, uniquingKeysWith: { a, _ in a })
+    let home = FileManager.default.homeDirectoryForCurrentUser.path
+    let apps = input.executables.compactMapValues(appName)
     return input.records.compactMap { record in
       guard let executable = input.executables[record.processID] else { return nil }
       var current = record
@@ -54,11 +56,11 @@ enum ResourceOwnership {
       var directory: String?
       while visited.insert(current.processID).inserted {
         if directory == nil, let candidate = input.directories[current.processID],
-          candidate != "/", candidate != FileManager.default.homeDirectoryForCurrentUser.path
+          candidate != "/", candidate != home
         {
           directory = candidate
         }
-        if let path = input.executables[current.processID], let app = appName(path) {
+        if let app = apps[current.processID] {
           owner = app
         }
         if owner == nil, let path = input.executables[current.processID] {
@@ -72,7 +74,7 @@ enum ResourceOwnership {
         current = parent
       }
       let name = ResourceOwnership.label(executable)
-      let arguments = record.arguments.lowercased()
+      let arguments = record.command.arguments.lowercased()
       let runtime =
         ["node", "bun", "deno", "java", "uv", "npx"].contains(name)
         || name.lowercased().hasPrefix("python") || name.lowercased().contains("mcp")
@@ -125,8 +127,9 @@ enum ResourceOwnership {
   static func label(_ executable: String) -> String {
     let url = URL(filePath: executable, directoryHint: .notDirectory)
     let name = url.lastPathComponent
+    guard name.first?.isNumber == true else { return name }
     let parent = url.deletingLastPathComponent()
-    guard parent.lastPathComponent == "versions", name.first?.isNumber == true else { return name }
+    guard parent.lastPathComponent == "versions" else { return name }
     return parent.deletingLastPathComponent().lastPathComponent
   }
 

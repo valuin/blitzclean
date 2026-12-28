@@ -32,7 +32,6 @@ struct StorageBreakdownScanner: Sendable {
       onUpdate(.category(simulators))
     }
     let activeProcesses = ProjectProcessScanner().processes()
-    let activeWorkingDirectories = Set((activeProcesses ?? []).map(\.workingDirectory))
 
     let projectRoots = existingPaths(
       [
@@ -44,7 +43,6 @@ struct StorageBreakdownScanner: Sendable {
     let nodeModules = nodeModulesCategory(
       NodeModulesScanRequest(
         roots: projectRoots,
-        activeWorkingDirectories: activeWorkingDirectories,
         activeProcesses: activeProcesses
       )
     )
@@ -75,7 +73,6 @@ struct StorageBreakdownScanner: Sendable {
     let category = nodeModulesCategory(
       .init(
         roots: discovery.paths,
-        activeWorkingDirectories: Set((processes ?? []).map(\.workingDirectory)),
         activeProcesses: processes, containingRoot: root))
     let checked = StorageCategory(
       id: category.id, name: "Project caches",
@@ -143,6 +140,9 @@ struct StorageBreakdownScanner: Sendable {
     phase = .now
     var activityByProject: [String: Date?] = [:]
     let activityDeadline = Date.now.addingTimeInterval(5)
+    let safety = request.activeProcesses.map { processes in
+      NodeModulesSafety(activeWorkingDirectories: Set(processes.map(\.workingDirectory)))
+    }
     let sortedItems = sizes.sorted { $0.bytes > $1.bytes }.map { pathSize in
       guard let context = contextsByTarget[pathSize.path] else {
         return StorageItem(
@@ -160,15 +160,8 @@ struct StorageBreakdownScanner: Sendable {
         )
       }
       let availability =
-        request.activeProcesses == nil
-        ? .blocked("Running processes could not be checked")
-        : NodeModulesSafety.evaluate(
-          NodeModulesSafetyRequest(
-            context: context,
-            activeWorkingDirectories: request.activeWorkingDirectories,
-            fileManager: fileManager
-          )
-        )
+        safety?.evaluate(context)
+        ?? .blocked("Running processes could not be checked")
       let activityRoot = context.projectRootPath ?? context.cleanupTargetPath
       let activityPrefix = activityRoot.hasSuffix("/") ? activityRoot : activityRoot + "/"
       let matchingProcesses = (request.activeProcesses ?? []).filter { process in
@@ -307,7 +300,6 @@ struct StorageBreakdownScanner: Sendable {
 
 private struct NodeModulesScanRequest {
   let roots: [String]
-  let activeWorkingDirectories: Set<String>
   /// Nil when running processes could not be read; every dependency is then kept.
   let activeProcesses: [ProjectProcessInfo]?
   var containingRoot: String? = nil

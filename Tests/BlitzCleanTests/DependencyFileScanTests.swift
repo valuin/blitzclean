@@ -78,6 +78,27 @@ struct DependencyFileScanTests {
           }))
   }
 
+  @Test func sharedWalkKeepsExplicitRootsAndSkipsLinksAndGeneratedSubtrees() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let projects = root.appendingPathComponent(".build")
+    let expected = (0..<24).map { projects.appendingPathComponent("group-\($0)/app/node_modules") }
+    for target in expected {
+      try FileManager.default.createDirectory(
+        at: target.appendingPathComponent("nested/node_modules"), withIntermediateDirectories: true)
+    }
+    let hidden = projects.appendingPathComponent(".git")
+    try FileManager.default.createDirectory(
+      at: hidden.appendingPathComponent("app/node_modules"), withIntermediateDirectories: true)
+    let alias = projects.appendingPathComponent("linked")
+    try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: hidden)
+
+    #expect(DependencyFileScan.discover([root.path]).isEmpty)
+    #expect(DependencyFileScan.discover([alias.path]).isEmpty)
+    #expect(DependencyFileScan.discover([projects.path]) == expected.map(\.path).sorted())
+    #expect(DependencyFileScan.discover([expected[0].path]) == [expected[0].path])
+  }
+
   @Test func onePassMatchesDuForHardLinksSparseFilesAndSymlinks() throws {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

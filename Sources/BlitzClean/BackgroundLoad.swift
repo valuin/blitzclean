@@ -284,7 +284,7 @@ enum BackgroundLoadScanner {
   static func scan(_ input: Input) -> [BackgroundFinding] {
     let tree = LiveProcessTree.read()
     func treeBytes(_ root: Int32) -> UInt64 {
-      tree.descendants([root]).reduce(0) { $0 + (ProcessFootprint.bytes($1) ?? 0) }
+      tree.descendants([root]).reduce(0) { $0 + (ProcessUsage.read($1)?.footprint ?? 0) }
     }
     var findings: [BackgroundFinding] = []
 

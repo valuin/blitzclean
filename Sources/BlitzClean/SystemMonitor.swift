@@ -335,9 +335,11 @@ final class SystemMonitor: NSObject, ObservableObject {
   @Published private(set) var resourceSamples: [ResourceSample] = []
   @Published private(set) var topCPUProcesses: [LiveCPUProcess] = []
   @Published private(set) var memoryStats: VMMemoryStats?
-  private var previousCounters: [CPUCounter] = []
-  private var previousCounterTime: TimeInterval?
-  private var samplingProcesses = false
+  private enum ProcessSampling {
+    case idle(CPUProcessReader.Sample?)
+    case reading
+  }
+  private var processSampling = ProcessSampling.idle(nil)
   private var lastTimedRefresh = Date.distantPast
   private var timer: Timer?
   private var lastHistorySave = Date.distantPast
@@ -406,24 +408,19 @@ final class SystemMonitor: NSObject, ObservableObject {
   }
 
   private func sampleProcesses() {
-    guard !samplingProcesses else { return }
-    samplingProcesses = true
+    guard case .idle(let previous) = processSampling else { return }
+    processSampling = .reading
     Task { [weak self] in
-      let result = await Task.detached(priority: .utility) {
-        (CPUProcessReader.counters(), ProcessInfo.processInfo.systemUptime)
+      let (sample, summary) = await Task.detached(priority: .utility) {
+        CPUProcessReader.sample(after: previous)
       }.value
       guard let self else { return }
-      if let previousCounterTime, let scale = CPUProcessReader.nanosecondsPerTick {
-        let interval = CPUInterval(
-          previous: previousCounters, current: result.0,
-          seconds: result.1 - previousCounterTime, nanosecondsPerTick: scale)
-        topCPUProcesses = Array(CPUProcessReader.usage(interval).prefix(30))
-        history.attribute(CPUProcessReader.leads(interval))
+      if let summary {
+        topCPUProcesses = summary.top
+        history.attribute(summary.leads)
         resourceSamples = history.samples
       }
-      previousCounters = result.0
-      previousCounterTime = result.1
-      samplingProcesses = false
+      processSampling = .idle(sample)
     }
   }
 
